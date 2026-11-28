@@ -493,7 +493,7 @@ class DrawerView(val a: Activity, val onClose: () -> Unit) : FrameLayout(a) {
         v.setOnTouchListener { _, e ->
             val i = ((e.y / v.height) * 27).toInt().coerceIn(0, 26)
             val ch = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i]
-            val idx = shown.indexOfFirst { if (ch == '#') !it.label.first().isLetter() else it.label.uppercase().startsWith(ch) }
+            val idx = shown.indexOfFirst { if (ch == '#') it.label.firstOrNull()?.isLetter() != true else it.label.uppercase().startsWith(ch) }
             if (idx >= 0) grid.setSelection(idx)
             true
         }

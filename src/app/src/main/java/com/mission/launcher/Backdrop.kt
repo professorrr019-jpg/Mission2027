@@ -49,9 +49,8 @@ object Backdrop {
 
     @Synchronized
     fun clear() {
-        cache.values.forEach { if (!it.isRecycled) it.recycle() }
+        // No recycle(): a draw on another thread may still hold these. Android 8+ frees native pixels on GC.
         cache.clear()
-        maskBmp?.recycle()
         maskBmp = null
         maskKey = ""
     }
@@ -82,7 +81,7 @@ object Backdrop {
             }
             while (cache.size >= 3) {
                 val k = cache.keys.first()
-                cache.remove(k)?.let { old -> if (!old.isRecycled) old.recycle() }
+                cache.remove(k)
             }
             cache[key] = b
             b
@@ -93,7 +92,6 @@ object Backdrop {
     }
 
     private fun clearLocked() {
-        cache.values.forEach { if (!it.isRecycled) it.recycle() }
         cache.clear()
     }
 
