@@ -215,6 +215,7 @@ class TimerService : Service() {
     private var labelV: TextView? = null
     private var labelBase = ""
     private var expanded = false
+    private var pulse: android.animation.ObjectAnimator? = null
     private var lastUsageCheck = 0L
     private var distractedSince = 0L
     private val screenReceiver =
@@ -548,9 +549,14 @@ class TimerService : Service() {
         val root =
             LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
-                background = T.round(0xEE262421.toInt(), 22)
+                // iOS-style glass pill: top-lit gradient, hairline edge, soft shadow
+                background =
+                    android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF2383532.toInt(), 0xF2201F1D.toInt())).apply {
+                        cornerRadius = T.dpf(20f)
+                        setStroke(T.dp(1) / 2 + 1, 0x40FFFFFF)
+                    }
                 padDp(12, 8, 12, 8)
-                T.elevate(this, 6, 22)
+                T.elevate(this, 8, 20)
             }
         val top = c.hbox()
         val d = View(c)
@@ -630,13 +636,28 @@ class TimerService : Service() {
         fun setCompact(on: Boolean) {
             if (pill == null) return
             label.visibility = if (on) View.GONE else View.VISIBLE
+            // Hidden state: only a small pulsing dot. The time shows after a tap, then it tucks away again.
+            tv.visibility = if (on) View.GONE else View.VISIBLE
+            dot?.layoutParams = (dot?.layoutParams as? LinearLayout.LayoutParams)?.apply { width = T.dp(if (on) 12 else 8); height = T.dp(if (on) 12 else 8) }
             if (on) {
                 pn.visibility = View.GONE
                 expanded = false
+                pulse?.cancel()
+                pulse = android.animation.ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.35f).apply {
+                    duration = 900
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                    start()
+                }
+            } else {
+                pulse?.cancel()
+                dot?.alpha = 1f
+                root.scaleX = 0.8f
+                root.scaleY = 0.8f
+                root.animate().scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
             }
-            tv.textSize = if (on) 12f else 15f
-            root.padDp(if (on) 9 else 12, if (on) 4 else 8, if (on) 9 else 12, if (on) 4 else 8)
-            root.alpha = if (on) 0.82f else 1f
+            root.padDp(if (on) 10 else 12, if (on) 10 else 8, if (on) 10 else 12, if (on) 10 else 8)
+            root.alpha = if (on) 0.9f else 1f
             try { Overlay.update(c, "timer", paramsRef) } catch (e: Exception) { Log.e("timer-compact", e) }
         }
         val compactR = Runnable { setCompact(true) }
@@ -697,10 +718,12 @@ class TimerService : Service() {
             true
         }
         Overlay.show(c, "timer", root, params)
-        awake(5000L)
+        setCompact(true)
     }
 
     private fun shutdown() {
+        pulse?.cancel()
+        pulse = null
         h.removeCallbacks(tickR)
         Overlay.remove(applicationContext, "timer")
         pill = null
@@ -709,6 +732,8 @@ class TimerService : Service() {
     }
 
     override fun onDestroy() {
+        pulse?.cancel()
+        pulse = null
         h.removeCallbacks(tickR)
         try {
             unregisterReceiver(screenReceiver)
