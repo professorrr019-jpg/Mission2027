@@ -1879,6 +1879,7 @@ object Cards {
                 T.init(c.applicationContext)
                 h.act.recreate()
             },
+            tile("note", "Notebook", T.plum) { Notebook.open(h.act) },
             tile("refresh", "Update app", T.rose) {
                 c.toast("Checking GitHub...")
                 Thread {

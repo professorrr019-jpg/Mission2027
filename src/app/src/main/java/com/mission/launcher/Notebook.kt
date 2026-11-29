@@ -260,6 +260,28 @@ object Notebook {
         }
         if (it.source.isNotBlank()) box.addView(a.text("Source: " + it.source, 11.5f, 1, T.text3), lp(-2, -2, 12))
         if (it.at > 0) box.addView(a.text(java.time.Instant.ofEpochMilli(it.at).atZone(Repo.zone()).toLocalDate().toString(), 11.5f, 1, T.text3), lp(-2, -2, 4))
+        val acts = a.hbox()
+        if (it.kind == 1) {
+            acts.addView(
+                a.pill("Add to Revise today", "refresh", true, T.rose) {
+                    if (Store.rows("revisions").none { r -> r.optString("topic") == it.title }) {
+                        Repo.addRevision(it.title)
+                        a.toast("Added to Revise today")
+                    } else {
+                        a.toast("Already in Revise today")
+                    }
+                },
+            )
+        }
+        acts.addView(
+            a.pill("Copy", "note", false, it.color) {
+                val cm = a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("notebook", it.title + (if (it.note.isNotBlank()) "\n" + it.note else "")))
+                a.toast("Copied")
+            },
+            lpm(-2, -2, if (it.kind == 1) 8 else 0, 0, 0, 0),
+        )
+        box.addView(a.chipRow(acts), lp(-1, -2, 14))
         Dlg.view(a, KIND[it.kind], box)
     }
 
