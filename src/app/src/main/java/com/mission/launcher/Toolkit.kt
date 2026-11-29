@@ -12,6 +12,9 @@ import java.time.LocalDate
  * Everything is stored through [Store], so it is included in backups. Deleting any entry is password-gated.
  */
 object Toolkit {
+    /** Bad or missing due dates must never crash a card: treat them as far in the future. */
+    private fun safeDue(r: org.json.JSONObject): java.time.LocalDate = try { java.time.LocalDate.parse(r.optString("due")) } catch (e: Exception) { java.time.LocalDate.of(2999, 1, 1) }
+
     private val COUNTERS =
         listOf(
             Triple("answers", "Answer writing", "Answers written today"),
@@ -479,8 +482,8 @@ object Toolkit {
         fun fill() {
             box.removeAllViews()
             val t = today()
-            val due = Store.rows("tk_rev").filter { !it.optBoolean("done") && (LocalDate.parse(it.optString("due")) <= t) }.sortedBy { it.optString("due") }
-            val later = Store.rows("tk_rev").filter { !it.optBoolean("done") && (LocalDate.parse(it.optString("due")) > t) }.sortedBy { it.optString("due") }.take(8)
+            val due = Store.rows("tk_rev").filter { !it.optBoolean("done") && (safeDue(it) <= t) }.sortedBy { it.optString("due") }
+            val later = Store.rows("tk_rev").filter { !it.optBoolean("done") && (safeDue(it) > t) }.sortedBy { it.optString("due") }.take(8)
             box.addView(c.text("Add a topic on the day you study it. Revision is scheduled at day ${GAPS.joinToString(", ")}.", 11.5f, 0, T.text3))
             box.addView(c.text("Due now (${due.size})", 13f, 2, T.text), lp(-1, -2, 10))
             if (due.isEmpty()) box.addView(c.text("Nothing due. Good.", 12f, 0, T.text3), lp(-1, -2, 4))
@@ -604,7 +607,7 @@ object Toolkit {
         add("calendar", "Mock test schedule", "All tests from Zite with date and topic", T.slate) { mockSchedule(c) }
         head("TODAY")
         add("bolt", "Top priorities", "${Store.rows("tk_top").count { it.optString("d") == today().toString() }} set today", T.amber) { topDialog(c) }
-        val due = Store.rows("tk_rev").count { !it.optBoolean("done") && LocalDate.parse(it.optString("due")) <= today() }
+        val due = Store.rows("tk_rev").count { !it.optBoolean("done") && safeDue(it) <= today() }
         add("refresh", "Spaced revision", "$due due now", T.rose) { revisionDialog(c) }
         add("trend", "Weakest topics", "From your Zite answers", T.plum) { weakDialog(c) }
         head("DAILY COUNTERS")

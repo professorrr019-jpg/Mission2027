@@ -140,7 +140,7 @@ object Auto {
                         val (id, n) = p.removePrefix("cnt:").split("<")
                         Toolkit.count(id) < n.toInt()
                     }
-                    p == "rev>0" -> Store.rows("tk_rev").any { !it.optBoolean("done") && LocalDate.parse(it.optString("due")) <= today }
+                    p == "rev>0" -> Store.rows("tk_rev").any { !it.optBoolean("done") && (try { LocalDate.parse(it.optString("due")) } catch (e: Exception) { LocalDate.MAX }) <= today }
                     p.startsWith("aqi>") -> Store.i("aqi_us", -1) > p.removePrefix("aqi>").toInt()
                     p == "fog" -> Weather.cached()?.code in listOf(45, 48)
                     p == "rain" -> (Weather.cached()?.code ?: 0).let { it in 51..67 || it in 80..82 || it in 95..99 }
@@ -197,8 +197,12 @@ object Auto {
                 val late = ChronoUnit.MINUTES.between(today.atTime(timeOf(r)), now)
                 if (late < 0 || late > 90) continue
                 Store.put("auto_fired_${r.id}", today.toString())
-                if (!conditionsOk(c, r, today)) continue
-                run(c, r)
+                try {
+                    if (!conditionsOk(c, r, today)) continue
+                    run(c, r)
+                } catch (e: Exception) {
+                    Log.e("auto-rule-" + r.id, e)
+                }
             }
         } catch (e: Exception) {
             Log.e("auto", e)
