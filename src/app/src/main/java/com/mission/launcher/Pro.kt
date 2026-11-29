@@ -650,3 +650,46 @@ object ManualHours {
         }
     }
 }
+
+
+/** 3D progress bar: glossy gradient fill with a soft shadow, animates from 0 on first draw. */
+class GoalBar(c: android.content.Context, private val frac: Float, private val color: Int) : View(c) {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val rect = android.graphics.RectF()
+    private var shown = 0f
+
+    init {
+        val a = android.animation.ValueAnimator.ofFloat(0f, frac.coerceIn(0f, 1f))
+        a.duration = 700
+        a.interpolator = android.view.animation.DecelerateInterpolator()
+        a.addUpdateListener { shown = it.animatedValue as Float; invalidate() }
+        addOnAttachStateChangeListener(
+            object : OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { a.start() }
+
+                override fun onViewDetachedFromWindow(v: View) { a.cancel() }
+            },
+        )
+    }
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), T.dp(14))
+
+    override fun onDraw(cv: android.graphics.Canvas) {
+        val r = height / 2f
+        rect.set(0f, 0f, width.toFloat(), height.toFloat())
+        p.shader = null
+        p.color = T.withAlpha(color, 0.16f)
+        cv.drawRoundRect(rect, r, r, p)
+        val w = (width * shown).coerceAtLeast(if (shown > 0f) height.toFloat() else 0f)
+        if (w <= 0f) return
+        rect.set(0f, 0f, w, height.toFloat())
+        p.setShadowLayer(T.dpf(3f), 0f, T.dpf(1.5f), T.withAlpha(color, 0.5f))
+        p.shader = android.graphics.LinearGradient(0f, 0f, 0f, height.toFloat(), intArrayOf(T.lighten(color, 0.35f), color, T.darken(color, 0.85f)), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        cv.drawRoundRect(rect, r, r, p)
+        p.clearShadowLayer()
+        p.shader = null
+        p.color = 0x55FFFFFF
+        rect.set(r * 0.6f, height * 0.12f, w - r * 0.6f, height * 0.42f)
+        cv.drawRoundRect(rect, height * 0.15f, height * 0.15f, p)
+    }
+}

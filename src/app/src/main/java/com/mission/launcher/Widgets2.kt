@@ -224,10 +224,16 @@ object Cards2 {
             top.addView(c.text(t.title, 14f, 2), lpm(-2, -2, 8, 0, 0, 0, 1f))
             top.addView(c.text(if (dl >= 0) "$dl d" else "late", 14f, 3, T.textAccent(if (dl in 0..3) T.danger else t.color)).tabular())
             row.addView(top)
-            row.addView(bar(c, if (total == 0) 0f else done.toFloat() / total, t.color), lp(-1, -2, 6))
+            row.addView(GoalBar(c, if (total == 0) 0f else done.toFloat() / total, t.color), lp(-1, T.dp(14), 6))
             row.addView(c.text("$done/$total topics  -  " + fmtMins(t.mins) + "/day at " + "%02d:%02d".format(t.at.hour, t.at.minute), 11f, 0, T.text3), lp(-2, -2, 4))
             row.addView(c.text(st, 11f, 1, T.textAccent(stCol)), lp(-2, -2, 1))
-            row.addView(c.text("Today ${Slot.studiedToday(t)} of ${t.mins} min studied", 11f, 0, T.text3), lp(-2, -2, 1))
+            val tm = Slot.studiedToday(t)
+            row.addView(c.text("Today $tm of ${t.mins} min studied" + (if (tm >= t.mins) "  -  slot done" else ""), 11f, 1, if (tm >= t.mins) T.textAccent(T.sage) else T.text3), lp(-2, -2, 1))
+            row.addView(GoalBar(c, tm.toFloat() / t.mins.coerceAtLeast(1), if (tm >= t.mins) T.sage else T.withAlpha(t.color, 0.9f)), lp(-1, T.dp(14), 3))
+            if (total - done > 0 && dl >= 0) {
+                val need = (total - done).toFloat() / maxOf(1, dl)
+                row.addView(c.text("Pace: %.1f topics/day needed (%d left, %d days)".format(need, total - done, dl), 10.5f, 1, T.text3), lp(-2, -2, 2))
+            }
             val pend = Slot.pending(c, t)
             val subs = pend.groupBy { it.substringBefore('|') }
             if (subs.isNotEmpty()) {

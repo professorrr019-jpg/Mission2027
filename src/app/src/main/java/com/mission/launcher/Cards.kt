@@ -808,6 +808,39 @@ object Cards {
                 2,
             ),
         )
+        run {
+            val goal = Store.i("study_goal_min", 360).coerceAtLeast(30)
+            val today = Targets.today()
+            val done = Repo.minutesOn(today) + (if (TimerState.active()) (TimerState.phaseMs() / 60000).toInt() else 0)
+            val frac = done.toFloat() / goal
+            val best = DayScore.sessionsOn(today).maxOfOrNull { it.optInt("mins") } ?: 0
+            card.addView(
+                c.text("Today ${fmtMins(done)} of ${fmtMins(goal)}  -  ${(frac * 100).toInt().coerceAtMost(999)}%", 12.5f, 2, if (frac >= 1f) T.sage else T.text2),
+                lp(-2, -2, 10),
+            )
+            card.addView(GoalBar(c, frac, if (frac >= 1f) T.sage else T.teal), lp(-1, T.dp(14), 6))
+            val facts = c.hbox()
+            facts.addView(PyqUi.chip(c, "Streak ${Repo.streak()} d", T.amber, true))
+            facts.addView(PyqUi.chip(c, "Best session ${fmtMins(best)}", T.teal, true), lpm(-2, -2, 6, 0, 0, 0))
+            val left = (goal - done).coerceAtLeast(0)
+            facts.addView(PyqUi.chip(c, if (left == 0) "Goal done" else "${fmtMins(left)} to goal", if (left == 0) T.sage else T.rose, true), lpm(-2, -2, 6, 0, 0, 0))
+            card.addView(c.chipRow(facts), lp(-1, -2, 8))
+            val auto = c.hbox()
+            fun flag(label: String, key: String, def: Boolean) {
+                auto.addView(
+                    c.pill(label, null, Store.b(key, def), T.teal) {
+                        Store.put(key, !Store.b(key, def))
+                        h.refresh()
+                    },
+                    lpm(-2, -2, 0, 0, 8, 0),
+                )
+            }
+            flag("Hour alerts", "timer_milestones", true)
+            flag("Goal alert", "timer_goal_alert", true)
+            flag("Study mode home", "study_mode_home", true)
+            card.addView(c.text("Automation", 11f, 3, T.text3), lp(-2, -2, 6))
+            card.addView(c.chipRow(auto), lp(-1, -2, 4))
+        }
         if (!TimerState.active()) {
             val chips = c.hbox()
             subjects.forEach {
