@@ -161,9 +161,13 @@ class MainActivity : Activity(), Host {
         scheduleRefresh()
         updateEdgeHandle()
     }
+    /** True between onResume and onStop. While hidden, rebuilds are skipped: onResume rebuilds anyway. */
+    private var shown = false
     private val refreshRun =
         Runnable {
-            if (pager.busy) {
+            if (!shown) {
+                // nothing to draw for; onResume schedules the rebuild
+            } else if (pager.busy) {
                 scheduleRefresh(600)
             } else if (currentFocus !is EditText) {
                 rebuild()
@@ -359,6 +363,7 @@ class MainActivity : Activity(), Host {
     }
 
     override fun onStop() {
+        shown = false
         super.onStop()
         try {
             widgetHost.stopListening()
@@ -397,6 +402,7 @@ class MainActivity : Activity(), Host {
 
     override fun onResume() {
         super.onResume()
+        shown = true
         hideNav()
         if (::dock.isInitialized) dock.background = glassDock()
         val was = T.dark
