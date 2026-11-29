@@ -107,6 +107,13 @@ object Plus {
                         if (left > 0) h.postDelayed(this, 1000)
                     }
                 }
+            tv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    h.removeCallbacks(tick)
+                }
+            })
             tv.background = T.round(T.accent, 16)
             tv.setOnLongClickListener {
                 h.removeCallbacks(tick)
