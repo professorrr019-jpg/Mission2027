@@ -138,11 +138,31 @@ fun View.tap(
 class Card(c: Context, val radius: Int = 16) : LinearLayout(c) {
     init {
         orientation = VERTICAL
-        background = T.round(T.card, radius)
+        // iOS-style depth: soft top-lit gradient, hairline edge, layered shadow
+        val top = if (T.dark) 0xF8332F2C.toInt() else 0xFAFFFFFF.toInt()
+        val bottom = if (T.dark) 0xF2252321.toInt() else 0xF6FBF8F0.toInt()
+        background =
+            android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
+                cornerRadius = T.dpf(radius.toFloat())
+                setStroke(maxOf(1, T.dp(1) / 2), if (T.dark) 0x2EFFFFFF else 0x1A000000)
+            }
         if (Store.b("compact_cards", true)) padDp(7, 6, 7, 6) else padDp(10, 8, 10, 8)
-        T.elevate(this, 3, radius)
+        T.elevate(this, 6, radius)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            outlineSpotShadowColor = if (T.dark) 0xFF000000.toInt() else 0xFF3A2E1A.toInt()
+            outlineAmbientShadowColor = if (T.dark) 0xFF000000.toInt() else 0xFF5A4A30.toInt()
+        }
         clipChildren = false
         clipToPadding = false
+    }
+
+    /** Light press feedback: the card sinks a little while a finger is down. Never consumes the touch. */
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> animate().scaleX(0.992f).scaleY(0.992f).setDuration(80).start()
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+        }
+        return super.dispatchTouchEvent(e)
     }
 }
 
