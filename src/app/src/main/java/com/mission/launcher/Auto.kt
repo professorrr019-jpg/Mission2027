@@ -15,7 +15,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
- * Automation engine: 52 ready rules, every one OFF until you switch it on (or tap "Recommended").
+ * Automation engine: 66 ready rules, every one OFF until you switch it on (or tap "Recommended").
  * A rule = time of day + optional conditions + an action. Each rule fires at most once a day.
  * Conditions use only data already in the app (study minutes, counters, exam date, weather, AQI).
  */
@@ -92,6 +92,21 @@ object Auto {
             Rule("g02", "Targets", "Daily targets summary", "t=21:30;tany", "Open the Targets card: see today's minutes and the topics still left.", "n", rec = true),
             Rule("g03", "Targets", "Sunday target review", "t=10:30;dow=7;tany", "Weekly review: tick finished topics, then adjust the finish dates.", "n"),
             Rule("g04", "Targets", "No target set", "t=09:00;notarget", "You have no target. Add one in the Targets card: subject, topics, finish date, daily time.", "n"),
+            // ---- smart: linked to score, revision, backlog and quotes ----
+            Rule("n01", "Smart", "Next-day briefing from yesterday's score", "t=06:15", "", "brief", true),
+            Rule("n02", "Smart", "Carry missed topics to backlog", "t=00:10", "", "carry", true),
+            Rule("n03", "Smart", "Save today's score", "t=23:55", "", "score", true),
+            Rule("n04", "Smart", "Score is low today", "t=20:30;score<50", "Today's score is under 50. One focused block now still lifts it."),
+            Rule("n05", "Smart", "Revision overdue", "t=18:00;late>0", "Some revisions are overdue. Clear the oldest first.", "nf", true),
+            Rule("n06", "Smart", "Backlog is piling up", "t=17:30;backlog>3", "More than 3 topics in backlog. Start them from the Study slot card."),
+            Rule("n07", "Smart", "Too much distraction", "t=21:00;dist>90", "Distraction apps crossed 90 minutes today. Tomorrow: phone away during blocks."),
+            Rule("n08", "Smart", "Daily goal reached", "t=21:15;study>=360", "You hit your daily study goal. Log the win and sleep on time.", "n"),
+            Rule("n09", "Smart", "Refresh lock-screen info", "t=06:00", "", "lockinfo"),
+            Rule("n10", "Smart", "Studied offline? Add hours", "t=22:30;study<30", "Studied without the timer? Add the hours manually so your score is right.", "n"),
+            Rule("n11", "Smart", "Saturday mock reminder", "t=08:30;dow=6", "Saturday: sit one full mock under exam conditions.", "n"),
+            Rule("n12", "Smart", "Monday weak-topic target", "t=07:00;dow=1", "New week: open Prelims pace and make a target from your weakest topics.", "n"),
+            Rule("n13", "Smart", "Morning philosophy quote", "t=07:00", "", "quote"),
+            Rule("n14", "Smart", "Evening philosophy quote", "t=15:10", "", "quote"),
         )
 
     // ---------------- state ----------------
@@ -136,6 +151,11 @@ object Auto {
                     p == "tbehind" -> Targets.all().any { Targets.status(it).first.let { st -> st.startsWith("Behind") || st == "Overdue" } }
                     p == "tany" -> Targets.all().isNotEmpty()
                     p == "notarget" -> Targets.all().isEmpty()
+                    p.startsWith("score<") -> DayScore.compute(c, today).total < p.removePrefix("score<").toInt()
+                    p == "late>0" -> Store.rows("revisions").any { Repo.overdue(it) > 0 }
+                    p.startsWith("backlog>") -> Review.backlogKeys().size > p.removePrefix("backlog>").toInt()
+                    p.startsWith("dist>") -> Usage.granted(c) && (Usage.today(c).filter { it.key in Usage.distraction() }.values.sum() / 60000) > p.removePrefix("dist>").toLong()
+                    p.startsWith("study>=") -> Repo.minutesOn(today) >= p.removePrefix("study>=").toInt()
                     p == "top0" -> Store.rows("tk_top").none { it.optString("d") == today.toString() }
                     else -> true
                 }
@@ -192,6 +212,14 @@ object Auto {
             "sync" -> Zite.sync(c)
             "clean" -> Cleaner.run(c)
             "wall" -> if (Wallpaper.enabled()) Wallpaper.apply(c, true)
+            "carry" -> Carry.run(c)
+            "lockinfo" -> LockInfo.update(c)
+            "score" -> DayScore.save(DayScore.compute(c, Targets.today()), Targets.today(), false)
+            "brief" -> notify(c, Rule(r.id, r.group, r.title, r.spec, DayScore.briefing(c).ifBlank { "No score from yesterday yet. Start the first block early." }, "n"))
+            "quote" -> {
+                val q = Thinkers.quoteOfDay()
+                notify(c, Rule(r.id, r.group, "Philosophy: " + q.who, r.spec, "\u201C" + q.text + "\u201D\n" + q.hi, "n"))
+            }
             else -> {
                 notify(c, r)
                 if (r.act == "nf") card(c, r)
