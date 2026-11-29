@@ -241,7 +241,7 @@ object Zite {
             null
         }
 
-    private fun listAll(table: String): List<JSONObject> {
+    fun listAll(table: String): List<JSONObject> {
         val out = ArrayList<JSONObject>()
         var next: Any? = null
         var limit = 500
@@ -283,7 +283,7 @@ object Zite {
         return out
     }
 
-    private fun unwrap(v: Any?): String =
+    fun unwrap(v: Any?): String =
         when (v) {
             null, JSONObject.NULL -> ""
             is JSONObject ->

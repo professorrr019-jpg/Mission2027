@@ -40,6 +40,20 @@ object Migrate {
                 Log.e("migrate-pro", e)
             }
         }
+        if (!Store.b("notebook_card_v1")) {
+            try {
+                val pages = HomeLayout.load()
+                if (pages.length() > 0) {
+                    val pg = pages.getJSONObject(minOf(1, pages.length() - 1))
+                    val cs = HomeLayout.cards(pg)
+                    if ("notebook" !in cs) HomeLayout.setCards(pg, listOf("notebook") + cs)
+                    HomeLayout.save(pages)
+                }
+                Store.put("notebook_card_v1", true)
+            } catch (e: Exception) {
+                Log.e("migrate-notebook", e)
+            }
+        }
         if (!Store.b("thinkers_top_v1")) {
             try {
                 val pages = HomeLayout.load()
