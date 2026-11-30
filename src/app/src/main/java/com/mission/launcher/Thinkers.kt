@@ -242,6 +242,15 @@ object Thinkers {
             qBox.addView(c.text("${quotes.size} quotes, changes morning and evening${if (tp != null) ", tap quote for thinker" else ""}", 10.5f, 0, T.text3), lp(-2, -2, 4))
         }
         drawQuote()
+        // the quote changes at 15:00 even if the page stays open
+        var shownSlot = slot()
+        card.whileAttached(60_000L) {
+            if (slot() != shownSlot) {
+                shownSlot = slot()
+                qShift = 0
+                drawQuote()
+            }
+        }
         card.addView(c.text("Thinker of the day: " + p.name, 15f, 3, T.textAccent(col)), lp(-2, -2, 12))
         card.addView(body(c, p, col), lp(-1, -2, 4))
         val row = c.hbox()
