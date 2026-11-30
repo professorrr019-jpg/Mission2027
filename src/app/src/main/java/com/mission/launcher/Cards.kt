@@ -455,7 +455,28 @@ object Cards {
             },
             lpm(-2, -2, 0, 0, 8, 0),
         )
+        val last = Water.todayEntries().lastOrNull()
+        if (last != null) {
+            chips.addView(
+                c.pill("Undo ${last.optInt("ml")}", "undo", false, T.rose) {
+                    Water.remove(last.optString("id"))
+                    c.toast("Removed ${last.optInt("ml")} ml")
+                },
+                lpm(-2, -2, 0, 0, 8, 0),
+            )
+        }
         card.addView(c.chipRow(chips), lp(-1, -2, 12))
+        run {
+            val hs = Water.history(7)
+            val avg = hs.sumOf { it.second } / hs.size.coerceAtLeast(1)
+            val hit = hs.count { it.second >= goal }
+            val best = hs.maxByOrNull { it.second }
+            val facts = c.hbox()
+            facts.addView(PyqUi.chip(c, "7d avg $avg ml", T.teal, true))
+            facts.addView(PyqUi.chip(c, "$hit/${hs.size} goal days", if (hit >= 5) T.sage else T.amber, true), lpm(-2, -2, 6, 0, 0, 0))
+            if (best != null && best.second > 0) facts.addView(PyqUi.chip(c, "Best ${best.second} ml", T.slate, true), lpm(-2, -2, 6, 0, 0, 0))
+            card.addView(c.chipRow(facts), lp(-1, -2, 8))
+        }
         card.addView(
             Collapsible(c, "Today's log", "${Water.todayEntries().size} entries", false, "water_log") {
                 val es = Water.todayEntries()
@@ -476,6 +497,12 @@ object Cards {
                                 ).tabular(),
                             )
                             addView(c.text("${e.optInt("ml")} ml", 14f, 2), lpm(0, -2, 14, 0, 0, 0, 1f))
+                            addView(c.text("tap to remove", 10.5f, 0, T.text3))
+                            tap(false) {
+                                Dlg.confirm(c, "Remove this entry?", "${e.optInt("ml")} ml will be taken out of today's total.", "Remove") {
+                                    Water.remove(e.optString("id"))
+                                }
+                            }
                         },
                     )
                 }
