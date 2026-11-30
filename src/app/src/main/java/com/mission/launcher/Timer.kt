@@ -216,6 +216,9 @@ class TimerService : Service() {
     private var labelBase = ""
     private var expanded = false
     private var infoV: TextView? = null
+    private var panelV: View? = null
+    private var snapAnim: android.animation.ValueAnimator? = null
+    private var compactRun: Runnable? = null
     private var barV: GoalBar? = null
     private var detV: View? = null
     private var infoAt = 0L
@@ -287,6 +290,7 @@ class TimerService : Service() {
                     Store.put("timer_x", T.dp(24))
                     Store.put("timer_y", T.dp(120))
                     expanded = false
+                    panelV?.visibility = View.GONE
                     lp?.let { l ->
                         l.x = T.dp(24)
                         l.y = T.dp(120)
@@ -609,6 +613,7 @@ class TimerService : Service() {
                 visibility = View.GONE
                 padDp(0, 8, 0, 0)
             }
+        panelV = pn
 
         fun b(
             ic: String,
@@ -625,6 +630,8 @@ class TimerService : Service() {
             }
         pn.addView(
             b("pause", "Pause", 0xFFE0A030.toInt()) {
+                Store.put("timer_auto_paused", false)
+                Store.put("timer_idle_paused", false)
                 if (TimerState.running()) TimerState.pause() else TimerState.resume()
                 tick()
             },
@@ -672,7 +679,8 @@ class TimerService : Service() {
             if (animate) {
                 val fx = params.x
                 val fy = params.y
-                android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                snapAnim?.cancel()
+                snapAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                     duration = 220
                     interpolator = android.view.animation.DecelerateInterpolator()
                     addUpdateListener {
@@ -719,11 +727,12 @@ class TimerService : Service() {
                 root.animate().scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
             }
             root.padDp(if (on) 9 else 11, if (on) 9 else 7, if (on) 9 else 11, if (on) 9 else 7)
-            root.post { fit() }
+            root.post { root.post { fit() } }
             root.alpha = if (on) 0.9f else 1f
             try { Overlay.update(c, "timer", paramsRef) } catch (e: Exception) { Log.e("timer-compact", e) }
         }
         val compactR = Runnable { setCompact(true) }
+        compactRun = compactR
         fun awake(ms: Long = 5000L) {
             h.removeCallbacks(compactR)
             h.postDelayed(compactR, ms)
@@ -738,6 +747,7 @@ class TimerService : Service() {
         root.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    snapAnim?.cancel()
                     awake(if (expanded) 9000L else 5000L)
                     sx = e.rawX
                     sy = e.rawY
@@ -766,6 +776,7 @@ class TimerService : Service() {
                         expanded = !expanded
                         pn.visibility = if (expanded) View.VISIBLE else View.GONE
                         Overlay.update(c, "timer", params)
+                        root.post { root.post { fit() } }
                         awake(if (expanded) 9000L else 5000L)
                     }
                 }
@@ -779,6 +790,11 @@ class TimerService : Service() {
     private fun shutdown() {
         pulse?.cancel()
         pulse = null
+        snapAnim?.cancel()
+        snapAnim = null
+        compactRun?.let { h.removeCallbacks(it) }
+        compactRun = null
+        panelV = null
         h.removeCallbacks(tickR)
         Overlay.remove(applicationContext, "timer")
         pill = null
@@ -792,6 +808,8 @@ class TimerService : Service() {
     override fun onDestroy() {
         pulse?.cancel()
         pulse = null
+        snapAnim?.cancel()
+        compactRun?.let { h.removeCallbacks(it) }
         h.removeCallbacks(tickR)
         try {
             unregisterReceiver(screenReceiver)

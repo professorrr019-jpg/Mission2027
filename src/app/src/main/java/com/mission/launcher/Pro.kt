@@ -123,7 +123,7 @@ object DayScore {
             val g = grade(r.total)
             val prev = saved()[y.minusDays(1).toString()]?.optInt("score")
             val trend = if (prev == null) "" else if (r.total >= prev) " (up ${r.total - prev})" else " (down ${prev - r.total})"
-            val weak = r.parts.filter { it.max > 0 }.minByOrNull { it.pts.toFloat() / it.max }
+            val weak = r.parts.filter { it.max > 0 && !(it.label.contains("istract", true) && !Usage.granted(c)) }.minByOrNull { it.pts.toFloat() / it.max }
             val first = "Yesterday ${r.total}/100 ${g.second} ${g.first}$trend."
             val fix = if (weak != null && weak.pts < weak.max) " Fix today: ${weak.emoji} ${weak.label} (${weak.pts}/${weak.max})." else " Keep the same routine."
             first + fix + (if (r.total < 60) " Start with your first target within 30 minutes." else "")
@@ -612,13 +612,19 @@ object ManualHours {
                         } else {
                             val base = days[di].atTime(18, 0).atZone(Repo.zone()).toInstant().toEpochMilli()
                             val names = if (topics.isEmpty()) listOf("") else topics.map { Targets.topicName(it) }
-                            val each = (mins / names.size).coerceAtLeast(1)
+                            if (mins < names.size) {
+                                a.toast("Give at least ${names.size} minutes for ${names.size} topics")
+                                return@input
+                            }
+                            val each = mins / names.size
+                            val extra = mins % names.size
                             names.forEachIndexed { i, n ->
+                                val m = each + (if (i < extra) 1 else 0)
                                 val start = base + i * 1000L
-                                Store.add("sessions", obj("id" to java.util.UUID.randomUUID().toString(), "updatedAt" to System.currentTimeMillis(), "synced" to false, "start" to start, "end" to start + each * 60000L, "mins" to each, "subject" to subject, "topic" to n, "kind" to "manual"))
+                                Store.add("sessions", obj("id" to java.util.UUID.randomUUID().toString(), "updatedAt" to System.currentTimeMillis(), "synced" to false, "start" to start, "end" to start + m * 60000L, "mins" to m, "subject" to subject, "topic" to n, "kind" to "manual"))
                             }
                             Store.changed()
-                            a.toast("Added ${each * names.size} min: $subject" + (if (topics.isNotEmpty()) " (${topics.size} topics)" else "") + " on ${days[di]}")
+                            a.toast("Added $mins min: $subject" + (if (topics.isNotEmpty()) " (${topics.size} topics)" else "") + " on ${days[di]}")
                         }
                     }
                 }
@@ -652,22 +658,35 @@ object ManualHours {
 }
 
 
-/** 3D progress bar: glossy gradient fill with a soft shadow, animates from 0 on first draw. */
+/** 3D progress bar: glossy gradient fill with a soft shadow. Animates in when attached and glides on update(). */
 class GoalBar(c: android.content.Context, private var frac: Float, private var color: Int, private val hDp: Int = 14) : View(c) {
     private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val rect = android.graphics.RectF()
     private var shown = 0f
+    private var anim: android.animation.ValueAnimator? = null
 
-    init {
-        val a = android.animation.ValueAnimator.ofFloat(0f, frac.coerceIn(0f, 1f))
-        a.duration = 700
+    private fun glide(to: Float, ms: Long) {
+        anim?.cancel()
+        val a = android.animation.ValueAnimator.ofFloat(shown, to)
+        a.duration = ms
         a.interpolator = android.view.animation.DecelerateInterpolator()
         a.addUpdateListener { shown = it.animatedValue as Float; invalidate() }
+        anim = a
+        a.start()
+    }
+
+    init {
         addOnAttachStateChangeListener(
             object : OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) { a.start() }
+                override fun onViewAttachedToWindow(v: View) {
+                    shown = 0f
+                    glide(frac.coerceIn(0f, 1f), 700)
+                }
 
-                override fun onViewDetachedFromWindow(v: View) { a.cancel() }
+                override fun onViewDetachedFromWindow(v: View) {
+                    anim?.cancel()
+                    shown = frac.coerceIn(0f, 1f)
+                }
             },
         )
     }
@@ -676,12 +695,9 @@ class GoalBar(c: android.content.Context, private var frac: Float, private var c
     fun update(f: Float, col: Int) {
         val target = f.coerceIn(0f, 1f)
         color = col
-        if (kotlin.math.abs(target - frac.coerceIn(0f, 1f)) < 0.002f) { invalidate(); return }
         frac = target
-        val a = android.animation.ValueAnimator.ofFloat(shown, target)
-        a.duration = 500
-        a.addUpdateListener { shown = it.animatedValue as Float; invalidate() }
-        a.start()
+        if (kotlin.math.abs(target - shown) < 0.002f) { invalidate(); return }
+        glide(target, 500)
     }
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), T.dp(hDp))

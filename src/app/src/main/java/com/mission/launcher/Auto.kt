@@ -100,7 +100,7 @@ object Auto {
             Rule("n05", "Smart", "Revision overdue", "t=18:00;late>0", "Some revisions are overdue. Clear the oldest first.", "nf", true),
             Rule("n06", "Smart", "Backlog is piling up", "t=17:30;backlog>3", "More than 3 topics in backlog. Start them from the Study slot card."),
             Rule("n07", "Smart", "Too much distraction", "t=21:00;dist>90", "Distraction apps crossed 90 minutes today. Tomorrow: phone away during blocks."),
-            Rule("n08", "Smart", "Daily goal reached", "t=21:15;study>=360", "You hit your daily study goal. Log the win and sleep on time.", "n"),
+            Rule("n08", "Smart", "Daily goal reached", "t=21:15;goal", "You hit your daily study goal. Log the win and sleep on time.", "n"),
             Rule("n09", "Smart", "Refresh lock-screen info", "t=06:00", "", "lockinfo"),
             Rule("n10", "Smart", "Studied offline? Add hours", "t=22:30;study<30", "Studied without the timer? Add the hours manually so your score is right.", "n"),
             Rule("n11", "Smart", "Saturday mock reminder", "t=08:30;dow=6", "Saturday: sit one full mock under exam conditions.", "n"),
@@ -155,6 +155,7 @@ object Auto {
                     p == "late>0" -> Store.rows("revisions").any { Repo.overdue(it) > 0 }
                     p.startsWith("backlog>") -> Review.backlogKeys().size > p.removePrefix("backlog>").toInt()
                     p.startsWith("dist>") -> Usage.granted(c) && (Usage.today(c).filter { it.key in Usage.distraction() }.values.sum() / 60000) > p.removePrefix("dist>").toLong()
+                    p == "goal" -> Repo.minutesOn(today) >= Store.i("study_goal_min", 360)
                     p.startsWith("study>=") -> Repo.minutesOn(today) >= p.removePrefix("study>=").toInt()
                     p == "top0" -> Store.rows("tk_top").none { it.optString("d") == today.toString() }
                     else -> true
@@ -218,10 +219,14 @@ object Auto {
             "wall" -> if (Wallpaper.enabled()) Wallpaper.apply(c, true)
             "carry" -> Carry.run(c)
             "lockinfo" -> LockInfo.update(c)
-            "score" -> DayScore.save(DayScore.compute(c, Targets.today()), Targets.today(), false)
+            "score" -> {
+                // the rule can fire just after midnight: save the day it was meant for
+                val d = if (java.time.LocalTime.now(Repo.zone()).hour < 3) Targets.today().minusDays(1) else Targets.today()
+                DayScore.save(DayScore.compute(c, d), d, false)
+            }
             "brief" -> notify(c, Rule(r.id, r.group, r.title, r.spec, DayScore.briefing(c).ifBlank { "No score from yesterday yet. Start the first block early." }, "n"))
             "quote" -> {
-                val q = Thinkers.quoteOfDay()
+                val q = Thinkers.quoteForSlot()
                 notify(c, Rule(r.id, r.group, "Philosophy: " + q.who, r.spec, "\u201C" + q.text + "\u201D\n" + q.hi, "n"))
             }
             else -> {
@@ -234,7 +239,9 @@ object Auto {
     private fun notify(c: Context, r: Rule) {
         try {
             val open = Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open", "auto_detail").putExtra("rule", r.id)
-            val nid = 4300 + (r.id.hashCode() and 0xff)
+            val nid = 4300 + rules.indexOfFirst { it.id == r.id }.coerceAtLeast(0)
+            // dynamic messages (briefing, quote) are remembered so the detail page can show them
+            if (r.msg.isNotBlank()) Store.put("auto_last_" + r.id, r.msg)
             val pi = PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val n =
                 Notification.Builder(c, CH_INFO)
@@ -292,7 +299,7 @@ object Auto {
         val box = a.vbox()
         box.padDp(20, 8, 20, 4)
         box.addView(PyqUi.chip(a, r.group, T.accent))
-        box.addView(a.text(r.msg.ifBlank { r.title }, 14f, 0, T.text), lp(-1, -2, 10))
+        box.addView(a.text(r.msg.ifBlank { Store.s("auto_last_" + r.id, "").ifBlank { r.title } }, 14f, 0, T.text), lp(-1, -2, 10))
         box.addView(a.text("Runs daily around " + "%02d:%02d".format(t.hour, t.minute), 11.5f, 1, T.text3), lp(-1, -2, 8))
         val b = Dlg.builder(a).setTitle(r.title).setView(box).setPositiveButton("Done", null)
         if (r.id[0] == 's' || r.id[0] == 'r') b.setNeutralButton("Open tool") { _, _ -> Toolkit.open(a) }
@@ -340,7 +347,7 @@ object Auto {
                         addView(
                             c.vbox().apply {
                                 addView(c.text(r.title, 13f, 2, T.text, 1))
-                                addView(c.text("%02d:%02d".format(t.hour, t.minute) + (if (r.msg.isNotBlank()) "  -  " + r.msg else "  -  runs quietly"), 10.5f, 0, T.text3, 2), lp(-1, -2, 2))
+                                addView(c.text("%02d:%02d".format(t.hour, t.minute) + (if (r.msg.isNotBlank()) "  -  " + r.msg else if (r.act in listOf("brief", "quote")) "  -  sends a live message" else "  -  runs quietly"), 10.5f, 0, T.text3, 2), lp(-1, -2, 2))
                             },
                             lpm(0, -2, 10, 0, 0, 0, 1f),
                         )

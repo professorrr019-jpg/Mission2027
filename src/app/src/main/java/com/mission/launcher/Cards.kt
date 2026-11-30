@@ -953,6 +953,8 @@ object Cards {
             val r = c.hbox()
             r.addView(
                 c.pill(if (TimerState.running()) "Pause" else "Resume", if (TimerState.running()) "pause" else "play", true, T.teal) {
+                    Store.put("timer_auto_paused", false)
+                    Store.put("timer_idle_paused", false)
                     if (TimerState.running()) TimerState.pause() else TimerState.resume()
                     h.refresh()
                 },
@@ -1615,9 +1617,8 @@ object Cards {
             ),
         )
         if (ns.isEmpty()) card.addView(c.emptyNote("No notes yet"), lp(-2, -2, 4))
-        ns.take(3).forEach { n ->
-            card.addView(
-                c.vbox().apply {
+        fun noteRow(n: JSONObject): View =
+            c.vbox().apply {
                     padDp(0, 8, 0, 8)
                     addView(c.text((if (n.optBoolean("pin")) "[pinned] " else "") + n.optString("text"), 13f, 0, T.text, 3))
                     addView(c.text(n.optString("date"), 11f, 0, T.text3), lp(-2, -2, 2))
@@ -1654,22 +1655,12 @@ object Cards {
                             }
                         }
                     }
-                },
-            )
-        }
+                }
+        ns.take(3).forEach { n -> card.addView(noteRow(n)) }
         if (ns.size > 3) {
             card.addView(
                 Collapsible(c, "${ns.size - 3} older", "", false, "notes_more") {
-                    ns.drop(3).take(30).forEach {
-                            n ->
-                        addView(
-                            c.vbox().apply {
-                                padDp(0, 8, 0, 8)
-                                addView(c.text(n.optString("text"), 13f, 0, T.text, 3))
-                                addView(c.text(n.optString("date"), 11f, 0, T.text3), lp(-2, -2, 2))
-                            },
-                        )
-                    }
+                    ns.drop(3).take(30).forEach { n -> addView(noteRow(n)) }
                 },
             )
         }

@@ -80,8 +80,23 @@ object Notebook {
 
     private fun ts(s: String): Long = try { Instant.parse(s).toEpochMilli() } catch (e: Exception) { 0L }
 
+    private var memo: List<Item>? = null
+    private var memoCounts = Triple(0, 0, 0)
+    private var memoAt = 0L
+
+    /** Parsed items are kept in memory; only a sync (or a restore) rebuilds them. */
+    @Synchronized
     fun items(): List<Item> {
+        memo?.let { return it }
+        val built = build()
+        memo = built
+        return built
+    }
+
+    private fun build(): List<Item> {
         val o = Store.obj(STORE)
+        memoCounts = Triple(o.optJSONArray("hl")?.length() ?: 0, o.optJSONArray("wrong")?.length() ?: 0, o.optJSONArray("notes")?.length() ?: 0)
+        memoAt = o.optLong("at", 0L)
         val out = ArrayList<Item>()
         o.optJSONArray("hl")?.objs()?.forEach { r ->
             val col = f(r, "Color", "fiEqbNQ69Bv")
@@ -109,7 +124,7 @@ object Notebook {
             val elim = f(r, "Statement Elimination Notes", "fxec7xmFBfa")
             val clear = f(r, "Clearance Notes", "freiL6QyVi5")
             val body = listOf(elim, clear).filter { it.isNotBlank() }.joinToString("\n\n")
-            out.add(Item(1, r.optString("id"), theme, body.ifBlank { "Next revision: " + next.ifBlank { "not set" } }, if (next.isNotBlank()) "Next revision: $next" else "", f(r, "Subject", "f4bzVjWe95H"), chips, colorOf(status), ts(f(r, "Last Reviewed At", "fxfaisofV2z")).let { if (it > 0) it else ts(r.optString("createdAt")) }, false, "Mock wrong bank"))
+            out.add(Item(1, r.optString("id"), theme, body.ifBlank { "Next revision: " + next.ifBlank { "not set" } }, if (body.isNotBlank() && next.isNotBlank()) "Next revision: $next" else "", f(r, "Subject", "f4bzVjWe95H"), chips, colorOf(status), ts(f(r, "Last Reviewed At", "fxfaisofV2z")).let { if (it > 0) it else ts(r.optString("createdAt")) }, false, "Mock wrong bank"))
         }
         o.optJSONArray("notes")?.objs()?.forEach { r ->
             val hl = f(r, "Highlight", "fbJ7rusTBsc")
@@ -125,11 +140,14 @@ object Notebook {
     }
 
     fun counts(): Triple<Int, Int, Int> {
-        val o = Store.obj(STORE)
-        return Triple(o.optJSONArray("hl")?.length() ?: 0, o.optJSONArray("wrong")?.length() ?: 0, o.optJSONArray("notes")?.length() ?: 0)
+        items()
+        return memoCounts
     }
 
-    fun lastOk(): Long = Store.obj(STORE).optLong("at", 0L)
+    fun lastOk(): Long {
+        items()
+        return memoAt
+    }
 
     fun ago(): String {
         val t = lastOk()
@@ -173,6 +191,7 @@ object Notebook {
             grab("notes", T_NOTES)
             if (fails.size < 3) o.put("at", System.currentTimeMillis()) else o.put("at", old.optLong("at", 0L))
             Store.saveObj(STORE, o, gen)
+            synchronized(this) { memo = null }
             lastTry = System.currentTimeMillis()
             return if (fails.isEmpty()) "Notebook synced" else "Partly synced (" + fails.joinToString() + " failed)"
         } catch (e: Exception) {
@@ -355,7 +374,7 @@ object Notebook {
         // keep it live while open
         val live = object : Runnable {
             override fun run() {
-                if (!d.isShowing) return
+                if (!d.isShowing || a.isFinishing || a.isDestroyed) { d.dismiss(); return }
                 refreshIfStale(a) { if (d.isShowing) draw() }
                 root.postDelayed(this, 60_000L)
             }

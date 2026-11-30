@@ -125,6 +125,8 @@ object Thinkers {
         return Targets.today().toEpochDay().toInt() * 2 + (if (hr >= 15) 1 else 0)
     }
 
+    fun quoteForSlot(): Q = quotes[Math.floorMod(slot(), quotes.size)]
+
     fun quoteOfDay(): Q = quotes[Math.floorMod(slot() + qShift, quotes.size)]
 
     private fun colorFor(who: String): Int = T.palette[Math.floorMod(who.hashCode(), T.palette.size)]
@@ -186,9 +188,9 @@ object Thinkers {
             try {
                 val out = Ai.oneShot(c, "Philosophy optional quote: \"${q.text}\" by ${q.who} (${q.src}). Give: 1) meaning, 2) one real-life example, 3) one Mains answer use. Hinglish, 4 short lines.")
                 Store.put(key, out)
-                c.runOnUiThread { Dlg.info(c, q.who, out) }
+                c.runOnUiThread { if (!c.isFinishing && !c.isDestroyed) Dlg.info(c, q.who, out) }
             } catch (e: Exception) {
-                c.runOnUiThread { c.toast("AI failed: " + (e.message ?: "error")) }
+                c.runOnUiThread { if (!c.isFinishing && !c.isDestroyed) c.toast("AI failed: " + (e.message ?: "error")) }
             }
         }.start()
     }
