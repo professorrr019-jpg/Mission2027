@@ -567,14 +567,14 @@ class TimerService : Service() {
                         cornerRadius = T.dpf(20f)
                         setStroke(T.dp(1) / 2 + 1, 0x40FFFFFF)
                     }
-                padDp(12, 8, 12, 8)
+                padDp(11, 7, 11, 7)
                 T.elevate(this, 8, 20)
             }
         val top = c.hbox()
         val d = View(c)
         dot = d
         top.addView(d, LinearLayout.LayoutParams(T.dp(8), T.dp(8)))
-        val tv = c.text("00:00", 15f, 3, 0xFFF3F0EB.toInt()).tabular()
+        val tv = c.text("00:00", 14f, 3, 0xFFF3F0EB.toInt()).tabular()
         timeV = tv
         top.addView(tv, lpm(-2, -2, 8, 0, 0, 0))
         val label =
@@ -653,7 +653,45 @@ class TimerService : Service() {
         )
         panel = pn
         root.addView(pn)
-        lateinit var paramsRef: android.view.WindowManager.LayoutParams
+        val params =
+            Overlay.params().apply {
+                val dm = resources.displayMetrics
+                x = Store.i("timer_x", T.dp(24)).coerceIn(0, (dm.widthPixels - T.dp(90)).coerceAtLeast(0))
+                y = Store.i("timer_y", T.dp(120)).coerceIn(0, (dm.heightPixels - T.dp(60)).coerceAtLeast(0))
+            }
+        // Keep the whole pill on screen after it grows or shrinks, and dock it to the nearest side edge after a drag.
+        fun fit(animate: Boolean = false) {
+            val dm = c.resources.displayMetrics
+            val m = T.dp(6)
+            val w = root.width.coerceAtLeast(T.dp(30))
+            val hh = root.height.coerceAtLeast(T.dp(30))
+            val maxX = (dm.widthPixels - w - m).coerceAtLeast(m)
+            val maxY = (dm.heightPixels - hh - m).coerceAtLeast(m)
+            val tx = if (params.x + w / 2 < dm.widthPixels / 2) m else maxX
+            val ty = params.y.coerceIn(m, maxY)
+            if (animate) {
+                val fx = params.x
+                val fy = params.y
+                android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 220
+                    interpolator = android.view.animation.DecelerateInterpolator()
+                    addUpdateListener {
+                        val f = it.animatedValue as Float
+                        params.x = (fx + (tx - fx) * f).toInt()
+                        params.y = (fy + (ty - fy) * f).toInt()
+                        try { Overlay.update(c, "timer", params) } catch (e: Exception) { Log.e("timer-snap", e) }
+                    }
+                    start()
+                }
+            } else {
+                params.x = params.x.coerceIn(m, maxX)
+                params.y = ty
+                try { Overlay.update(c, "timer", params) } catch (e: Exception) { Log.e("timer-fit", e) }
+            }
+            Store.put("timer_x", tx.coerceAtLeast(0))
+            Store.put("timer_y", ty)
+        }
+        val paramsRef: android.view.WindowManager.LayoutParams = params
         // After 5 seconds the timer shrinks to a small time-only chip so it never covers the notes; a tap brings the details back.
         fun setCompact(on: Boolean) {
             if (pill == null) return
@@ -680,7 +718,8 @@ class TimerService : Service() {
                 root.scaleY = 0.8f
                 root.animate().scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
             }
-            root.padDp(if (on) 10 else 12, if (on) 10 else 8, if (on) 10 else 12, if (on) 10 else 8)
+            root.padDp(if (on) 9 else 11, if (on) 9 else 7, if (on) 9 else 11, if (on) 9 else 7)
+            root.post { fit() }
             root.alpha = if (on) 0.9f else 1f
             try { Overlay.update(c, "timer", paramsRef) } catch (e: Exception) { Log.e("timer-compact", e) }
         }
@@ -689,14 +728,7 @@ class TimerService : Service() {
             h.removeCallbacks(compactR)
             h.postDelayed(compactR, ms)
         }
-        val params =
-            Overlay.params().apply {
-                val dm = resources.displayMetrics
-                x = Store.i("timer_x", T.dp(24)).coerceIn(0, (dm.widthPixels - T.dp(90)).coerceAtLeast(0))
-                y = Store.i("timer_y", T.dp(120)).coerceIn(0, (dm.heightPixels - T.dp(60)).coerceAtLeast(0))
-            }
         lp = params
-        paramsRef = params
         pill = root
         var sx = 0f
         var sy = 0f
@@ -726,8 +758,7 @@ class TimerService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (moved) {
-                        Store.put("timer_x", params.x)
-                        Store.put("timer_y", params.y)
+                        fit(true)
                     } else if (label.visibility == View.GONE) {
                         setCompact(false)
                         awake(5000L)
