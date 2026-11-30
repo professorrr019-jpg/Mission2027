@@ -215,6 +215,10 @@ class TimerService : Service() {
     private var labelV: TextView? = null
     private var labelBase = ""
     private var expanded = false
+    private var infoV: TextView? = null
+    private var barV: GoalBar? = null
+    private var detV: View? = null
+    private var infoAt = 0L
     private var pulse: android.animation.ObjectAnimator? = null
     private var lastUsageCheck = 0L
     private var distractedSince = 0L
@@ -408,6 +412,14 @@ class TimerService : Service() {
             val want = if (nm.isBlank()) labelBase else "$labelBase  |  $nm"
             if (lv.text.toString() != want) lv.text = want
         }
+        if (detV?.visibility == View.VISIBLE && now - infoAt >= 8000L) {
+            infoAt = now
+            val goal = Store.i("study_goal_min", 360).coerceAtLeast(30)
+            val done = Repo.minutesOn(Targets.today()) + (TimerState.phaseMs() / 60000).toInt()
+            val fr = done.toFloat() / goal
+            infoV?.text = "Today ${fmtMins(done)} of ${fmtMins(goal)}  |  ${(fr * 100).toInt()}%  |  streak ${Repo.streak()} d"
+            barV?.update(fr, if (fr >= 1f) T.sage else T.teal)
+        }
         dot?.background =
             T.round(
                 if (!TimerState.running()) {
@@ -582,6 +594,15 @@ class TimerService : Service() {
         label.ellipsize = android.text.TextUtils.TruncateAt.END
         top.addView(label, lpm(-2, -2, 8, 0, 0, 0))
         root.addView(top)
+        val det = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; padDp(0, 6, 0, 0) }
+        val info = c.text("", 10.5f, 1, 0xFFB9B3AA.toInt())
+        val goalBar = GoalBar(c, 0f, T.sage, 5)
+        det.addView(info)
+        det.addView(goalBar, LinearLayout.LayoutParams(-1, T.dp(5)).apply { topMargin = T.dp(4) })
+        root.addView(det)
+        infoV = info
+        barV = goalBar
+        detV = det
         val pn =
             LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -592,31 +613,32 @@ class TimerService : Service() {
         fun b(
             ic: String,
             lbl: String,
+            tint: Int,
             f: () -> Unit,
         ): View =
             c.hbox().apply {
-                background = T.round(0x22FFFFFF, 12)
-                padDp(10, 7, 12, 7)
-                addView(c.icon(ic, 0xFFF3F0EB.toInt(), 14, 2f))
-                addView(c.text(" $lbl", 11.5f, 2, 0xFFF3F0EB.toInt()))
+                background = T.round(T.withAlpha(tint, 0.28f), 17)
+                padDp(10, 8, 10, 8)
+                contentDescription = lbl
+                addView(c.icon(ic, 0xFFF8F5F0.toInt(), 16, 2f))
                 setOnClickListener { f() }
             }
         pn.addView(
-            b("pause", "Pause") {
+            b("pause", "Pause", 0xFFE0A030.toInt()) {
                 if (TimerState.running()) TimerState.pause() else TimerState.resume()
                 tick()
             },
             lpm(-2, -2, 0, 0, 6, 0),
         )
         pn.addView(
-            b("stop", "Save") {
+            b("stop", "Save", 0xFF4CAF7A.toInt()) {
                 toast(TimerState.finish(true).message)
                 shutdown()
             },
             lpm(-2, -2, 0, 0, 6, 0),
         )
         pn.addView(
-            b("close", "Discard") {
+            b("close", "Discard", 0xFFE05555.toInt()) {
                 // Destructive: needs a second tap within 4 seconds so a stray touch cannot lose a session.
                 val now = System.currentTimeMillis()
                 if (now - discardAsk < 4000L) {
@@ -638,6 +660,7 @@ class TimerService : Service() {
             label.visibility = if (on) View.GONE else View.VISIBLE
             // Hidden state: only a small pulsing dot. The time shows after a tap, then it tucks away again.
             tv.visibility = if (on) View.GONE else View.VISIBLE
+            det.visibility = if (on) View.GONE else View.VISIBLE
             dot?.layoutParams = (dot?.layoutParams as? LinearLayout.LayoutParams)?.apply { width = T.dp(if (on) 12 else 8); height = T.dp(if (on) 12 else 8) }
             if (on) {
                 pn.visibility = View.GONE
@@ -652,6 +675,7 @@ class TimerService : Service() {
             } else {
                 pulse?.cancel()
                 dot?.alpha = 1f
+                infoAt = 0L
                 root.scaleX = 0.8f
                 root.scaleY = 0.8f
                 root.animate().scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
@@ -727,6 +751,9 @@ class TimerService : Service() {
         h.removeCallbacks(tickR)
         Overlay.remove(applicationContext, "timer")
         pill = null
+        infoV = null
+        barV = null
+        detV = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

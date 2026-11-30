@@ -653,7 +653,7 @@ object ManualHours {
 
 
 /** 3D progress bar: glossy gradient fill with a soft shadow, animates from 0 on first draw. */
-class GoalBar(c: android.content.Context, private var frac: Float, private var color: Int) : View(c) {
+class GoalBar(c: android.content.Context, private var frac: Float, private var color: Int, private val hDp: Int = 14) : View(c) {
     private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val rect = android.graphics.RectF()
     private var shown = 0f
@@ -684,7 +684,7 @@ class GoalBar(c: android.content.Context, private var frac: Float, private var c
         a.start()
     }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), T.dp(14))
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), T.dp(hDp))
 
     override fun onDraw(cv: android.graphics.Canvas) {
         val r = height / 2f
