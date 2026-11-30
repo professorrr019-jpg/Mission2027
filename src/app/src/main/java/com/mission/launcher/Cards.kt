@@ -814,11 +814,19 @@ object Cards {
             val done = Repo.minutesOn(today) + (if (TimerState.active()) (TimerState.phaseMs() / 60000).toInt() else 0)
             val frac = done.toFloat() / goal
             val best = DayScore.sessionsOn(today).maxOfOrNull { it.optInt("mins") } ?: 0
-            card.addView(
-                c.text("Today ${fmtMins(done)} of ${fmtMins(goal)}  -  ${(frac * 100).toInt().coerceAtMost(999)}%", 12.5f, 2, if (frac >= 1f) T.sage else T.text2),
-                lp(-2, -2, 10),
-            )
-            card.addView(GoalBar(c, frac, if (frac >= 1f) T.sage else T.teal), lp(-1, T.dp(14), 6))
+            val goalTxt = c.text("", 12.5f, 2, T.text2)
+            val goalBar = GoalBar(c, frac, if (frac >= 1f) T.sage else T.teal)
+            fun paintGoal() {
+                val dn = Repo.minutesOn(Targets.today()) + (if (TimerState.active()) (TimerState.phaseMs() / 60000).toInt() else 0)
+                val fr = dn.toFloat() / goal
+                goalTxt.text = "Today ${fmtMins(dn)} of ${fmtMins(goal)}  -  ${(fr * 100).toInt().coerceAtMost(999)}%"
+                goalTxt.setTextColor(if (fr >= 1f) T.textAccent(T.sage) else T.text2)
+                goalBar.update(fr, if (fr >= 1f) T.sage else T.teal)
+            }
+            goalTxt.text = "Today ${fmtMins(done)} of ${fmtMins(goal)}  -  ${(frac * 100).toInt().coerceAtMost(999)}%"
+            card.addView(goalTxt, lp(-2, -2, 10))
+            card.addView(goalBar, lp(-1, T.dp(14), 6))
+            card.whileAttached(15_000L) { paintGoal() }
             val facts = c.hbox()
             facts.addView(PyqUi.chip(c, "Streak ${Repo.streak()} d", T.amber, true))
             facts.addView(PyqUi.chip(c, "Best session ${fmtMins(best)}", T.teal, true), lpm(-2, -2, 6, 0, 0, 0))

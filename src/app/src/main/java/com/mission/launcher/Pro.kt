@@ -653,7 +653,7 @@ object ManualHours {
 
 
 /** 3D progress bar: glossy gradient fill with a soft shadow, animates from 0 on first draw. */
-class GoalBar(c: android.content.Context, private val frac: Float, private val color: Int) : View(c) {
+class GoalBar(c: android.content.Context, private var frac: Float, private var color: Int) : View(c) {
     private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val rect = android.graphics.RectF()
     private var shown = 0f
@@ -670,6 +670,18 @@ class GoalBar(c: android.content.Context, private val frac: Float, private val c
                 override fun onViewDetachedFromWindow(v: View) { a.cancel() }
             },
         )
+    }
+
+    /** Live update: glides to the new value instead of jumping. */
+    fun update(f: Float, col: Int) {
+        val target = f.coerceIn(0f, 1f)
+        color = col
+        if (kotlin.math.abs(target - frac.coerceIn(0f, 1f)) < 0.002f) { invalidate(); return }
+        frac = target
+        val a = android.animation.ValueAnimator.ofFloat(shown, target)
+        a.duration = 500
+        a.addUpdateListener { shown = it.animatedValue as Float; invalidate() }
+        a.start()
     }
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), T.dp(14))
