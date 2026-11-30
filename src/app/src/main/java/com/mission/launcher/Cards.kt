@@ -715,11 +715,19 @@ object Cards {
                     padDp(0, 7, 0, 7)
                     addView(c.text(n.optString("title"), 13.5f, 2, T.text, 1))
                     addView(c.text(n.optString("text"), 12f, 0, T.text3, 1), lp(-2, -2, 1))
+                    tap { Dlg.info(c, n.optString("title"), n.optString("text").ifBlank { "No more detail" }) }
+                    setOnLongClickListener {
+                        Dlg.choose(c, n.optString("title"), listOf("Add to today's plan", "Dismiss")) { i ->
+                            if (i == 0) { Repo.addTask(n.optString("title").take(120)); c.toast("Added to plan") } else Store.remove("important", n.optString("id"))
+                        }
+                        true
+                    }
                 },
             )
         }
         val m = Store.rows("muted").size
         card.addView(c.text("$m distracting alerts muted (saved, not deleted)", 11.5f, 0, T.text3), lp(-2, -2, 8))
+        if (items.isNotEmpty()) card.addView(c.text("Tap to read, hold to add to plan or dismiss", 10.5f, 0, T.text3), lp(-2, -2, 2))
         return card
     }
 
@@ -1588,7 +1596,7 @@ object Cards {
     private fun notes(h: Host): View {
         val c = h.act
         val card = Card(c)
-        val ns = Store.rows("notes").sortedByDescending { it.optLong("t") }
+        val ns = Store.rows("notes").sortedWith(compareByDescending<JSONObject> { it.optBoolean("pin") }.thenByDescending { it.optLong("t") })
         card.addView(
             c.cardHeader(
                 "note",
@@ -1611,8 +1619,25 @@ object Cards {
             card.addView(
                 c.vbox().apply {
                     padDp(0, 8, 0, 8)
-                    addView(c.text(n.optString("text"), 13f, 0, T.text, 3))
+                    addView(c.text((if (n.optBoolean("pin")) "[pinned] " else "") + n.optString("text"), 13f, 0, T.text, 3))
                     addView(c.text(n.optString("date"), 11f, 0, T.text3), lp(-2, -2, 2))
+                    setOnLongClickListener {
+                        Dlg.choose(c, "Note", listOf(if (n.optBoolean("pin")) "Unpin" else "Pin to top", "Add to Revise today", "Add to today's plan", "Copy", "Delete")) { i ->
+                            val txt = n.optString("text")
+                            when (i) {
+                                0 -> Store.update("notes", n.optString("id")) { o -> o.put("pin", !o.optBoolean("pin")) }
+                                1 -> if (Store.rows("revisions").none { r -> r.optString("topic") == txt.take(80) }) { Repo.addRevision(txt.take(80)); c.toast("Added to Revise today") } else c.toast("Already there")
+                                2 -> { Repo.addTask(txt.lines().first().take(120)); c.toast("Added to plan") }
+                                3 -> {
+                                    val cm = c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("note", txt))
+                                    c.toast("Copied")
+                                }
+                                else -> Store.remove("notes", n.optString("id"))
+                            }
+                        }
+                        true
+                    }
                     tap {
                         Dlg.input(
                             c,
