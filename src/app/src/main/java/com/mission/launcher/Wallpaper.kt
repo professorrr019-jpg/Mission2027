@@ -986,12 +986,12 @@ object Wallpaper {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             c.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
             var ss = 1
-            while (o.outWidth / ss > 3000) ss *= 2
+            while (o.outWidth / ss > 4096) ss *= 2
             val bm =
                 c.contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = ss })
                 } ?: return false
-            File(dir, "p${System.currentTimeMillis()}.jpg").outputStream().use { bm.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            File(dir, "p${System.currentTimeMillis()}.jpg").outputStream().use { bm.compress(Bitmap.CompressFormat.JPEG, 97, it) }
             bm.recycle()
             true
         } catch (e: Throwable) {
