@@ -339,7 +339,20 @@ object Cards {
                 )
                 if (t.optString("time").isNotBlank()) addView(c.text(t.optString("time"), 11.5f, 1, T.text3))
                 tap { Repo.toggleTask(t.optString("id")) }
+                setOnLongClickListener {
+                    Dlg.choose(c, t.optString("text"), listOf("Edit text", "Move to tomorrow", "Delete")) { i ->
+                        when (i) {
+                            0 -> Dlg.input(c, "Edit task", "Task", t.optString("text"), false, false, "Save") { s ->
+                                if (s.isNotBlank()) Store.update("tasks", t.optString("id")) { o -> o.put("text", s.trim()) }
+                            }
+                            1 -> Store.update("tasks", t.optString("id")) { o -> o.put("date", today.plusDays(1).toString()) }
+                            else -> Store.remove("tasks", t.optString("id"))
+                        }
+                    }
+                    true
+                }
             }
+        if (ts.isNotEmpty()) card.addView(GoalBar(c, done.toFloat() / ts.size, if (done == ts.size) T.sage else T.accent), lp(-1, T.dp(14), 6))
         if (ts.isEmpty()) card.addView(c.emptyNote("Nothing planned. Add the first task."), lp(-2, -2, 4))
         ts.take(5).forEachIndexed { i, t -> card.addView(row(t), lp(-1, -2, if (i == 0) 6 else 0)) }
         if (ts.size > 5) {
@@ -358,6 +371,16 @@ object Cards {
                 lp(-2, -2, 6),
             )
         }
+        val due = Repo.revisionsDue()
+        if (due.isNotEmpty() && ts.none { it.optString("text").startsWith("Revise: ") }) {
+            card.addView(
+                c.pill("Add ${due.size} revisions to today's plan", "refresh", false, T.rose) {
+                    due.take(8).forEach { r -> Repo.addTask("Revise: " + r.optString("topic")) }
+                },
+                lp(-2, -2, 6),
+            )
+        }
+        card.addView(c.text("Tap to tick, hold to edit, move or delete", 10.5f, 0, T.text3), lp(-2, -2, 6))
         val e = Dlg.field(c, "Add task for today")
         e.setSingleLine()
         e.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
