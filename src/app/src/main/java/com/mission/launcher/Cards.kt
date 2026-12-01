@@ -961,6 +961,7 @@ object Cards {
             }
             gflag("Study guard", "guard_on")
             gflag("Strict study only", "guard_strict")
+            gflag("AI check", "guard_ai")
             gd.addView(c.pill("Go home on 3rd strike", null, Store.b("guard_close", false), T.sage) { Store.put("guard_close", !Store.b("guard_close", false)); h.refresh() }, lpm(-2, -2, 0, 0, 8, 0))
             gd.addView(
                 c.pill("Waste limit ${StudyGuard.limitMin()}m", null, false, T.rose) {

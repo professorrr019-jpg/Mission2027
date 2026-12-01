@@ -548,7 +548,11 @@ class TimerService : Service() {
         val ytFront = fg == StudyGuard.YT
         val media = StudyGuard.current(fg)
         val title = media?.title ?: Notifs.nowPlaying(fg)
-        val v = if (media != null) StudyGuard.verdict(media.pkg, media.title, media.artist) else StudyGuard.verdict(fg, title)
+        var v = if (media != null) StudyGuard.verdict(media.pkg, media.title, media.artist) else StudyGuard.verdict(fg, title)
+        // keywords could not decide: ask the AI (cached; the first tick answers UNKNOWN while it thinks)
+        if (v == StudyGuard.Verdict.UNKNOWN && media != null && media.title.isNotBlank() && StudyGuard.isVideoApp(media.pkg)) {
+            StudyGuard.ai("video", media.title + " | " + media.artist)?.let { v = it }
+        }
         val playing = media?.playing == true
         val now = android.os.SystemClock.elapsedRealtime()
         val state =

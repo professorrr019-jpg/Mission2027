@@ -73,6 +73,44 @@ object StudyGuard {
         return all.firstOrNull { it.playing && (it.pkg in MUSIC_APPS || it.pkg == YT) }
     }
 
+    private val inflight = java.util.Collections.synchronizedSet(HashSet<String>())
+    @Volatile private var aiFailAt = 0L
+
+    /**
+     * AI second opinion for things the keyword lists cannot judge (unknown video titles, unknown apps).
+     * Returns the cached verdict at once, or null while the answer is fetched in the background (one request per item, cached forever).
+     */
+    fun ai(kind: String, text: String): Verdict? {
+        val key = "gai_" + kind + text.lowercase().trim().take(120).hashCode()
+        when (Store.s(key)) {
+            "S" -> return Verdict.STUDY
+            "W" -> return Verdict.FUN
+        }
+        if (!Store.b("guard_ai", true) || !Ai.ready() || text.isBlank()) return null
+        if (System.currentTimeMillis() - aiFailAt < 120_000L || !inflight.add(key)) return null
+        Thread {
+            try {
+                val q =
+                    if (kind == "app") {
+                        "A UPSC aspirant is in study-timer mode. Is the Android app named '" + text + "' normally used for studying (study tools, notes, PDF/docs readers, dictionary, calculator, AI assistants, file managers, browsers, news-for-learning, Telegram/WhatsApp) or is it time-wasting (games, shopping, social media, entertainment, dating, betting, short videos)? Reply with exactly one word: STUDY or WASTE."
+                    } else {
+                        "A UPSC CSE aspirant (Philosophy optional) has the study timer running. Is this YouTube/video item useful for UPSC study (lectures, current affairs, polity, history, geography, economy, ethics, philosophy, essay, answer writing, syllabus explainers) or entertainment / time-waste (songs, gaming, comedy, talk shows, movies, vlogs, gossip, reaction, sports)? Item: '" + text + "'. Reply with exactly one word: STUDY or WASTE."
+                    }
+                val r = Ai.oneShot(Store.app, q).uppercase()
+                when {
+                    r.contains("WASTE") -> Store.put(key, "W")
+                    r.contains("STUDY") -> Store.put(key, "S")
+                }
+            } catch (e: Exception) {
+                aiFailAt = System.currentTimeMillis()
+                Log.e("guard-ai", e)
+            } finally {
+                inflight.remove(key)
+            }
+        }.start()
+        return null
+    }
+
     fun enabled() = Store.b("guard_on", true)
 
     fun closes() = Store.b("guard_close", false)
@@ -97,7 +135,10 @@ object StudyGuard {
         val k = (e.pkg + " " + e.label).lowercase()
         if (CHAT.any { k.contains(it) }) return false
         val g = Apps.group(e)
-        return g == 2 || g == 3
+        if (g == 2 || g == 3) return true
+        // everything else (games, shopping, unknown apps): ask the AI once, remember the answer
+        if (pkg == Store.app.packageName || pkg.startsWith("com.android") || pkg.startsWith("com.miui") || pkg.startsWith("com.google.android.apps.docs")) return false
+        return ai("app", e.label) == Verdict.FUN
     }
 
     fun limitMin() = Store.i("guard_limit_min", 6).coerceIn(2, 60)
