@@ -833,6 +833,8 @@ object Cards {
     }
 
     // ---------------- timer ----------------
+    private var timerIntroAt = 0L
+
     private fun timer(h: Host): View {
         val c = h.act
         val card = Card(c)
@@ -844,27 +846,56 @@ object Cards {
                 } + listOf("Philosophy", "Mains writing", "Current Affairs", "Revision", "General")
             ).distinct()
         var subj = TimerState.subject()
-        val state = c.text("", 26f, 3).tabular()
-        card.addView(state, lp(-2, -2, 10))
-        card.addView(
-            c.text(
-                if (TimerState.active()) {
-                    "Floating timer is on screen - drag it anywhere" +
-                        TimerState.topic().takeIf {
-                            it.isNotBlank()
-                        }?.let { " - $it" }.orEmpty()
-                } else {
-                    "Floats over every app, counts your study hours automatically"
-                },
-                11.5f,
-                0,
-                T.text3,
-            ),
-            lp(
-                -2,
-                -2,
-                2,
-            ),
+        // Glass display: time, status dot and goal in one compact dark panel (high contrast on any wallpaper)
+        val panel = c.vbox()
+        panel.padDp(14, 11, 14, 11)
+        panel.background =
+            android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF3B3835.toInt(), 0xFF1E1D1B.toInt())).apply {
+                cornerRadius = T.dpf(16f)
+                setStroke(maxOf(1, T.dp(1) / 2), 0x38FFFFFF)
+            }
+        panel.elevation = T.dp(5).toFloat()
+        val top = c.hbox()
+        top.gravity = android.view.Gravity.CENTER_VERTICAL
+        val dotV = View(c)
+        top.addView(dotV, LinearLayout.LayoutParams(T.dp(9), T.dp(9)).apply { marginEnd = T.dp(10) })
+        val state = c.text("", 28f, 3, 0xFFF8F5F0.toInt()).tabular()
+        top.addView(state, LinearLayout.LayoutParams(0, -2, 1f))
+        val stat = c.text("", 11f, 2, 0xFFC9C3BA.toInt(), 1)
+        stat.gravity = android.view.Gravity.END
+        top.addView(stat, LinearLayout.LayoutParams(-2, -2))
+        panel.addView(top)
+        card.addView(panel, lp(-1, -2, 8))
+        var pulse: android.animation.ObjectAnimator? = null
+        fun paintState() {
+            val s = TimerState.phaseMs() / 1000
+            state.text = if (TimerState.active()) (if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)) else "Ready"
+            stat.text =
+                if (!TimerState.active()) "Tap Start" else if (!TimerState.running()) "Paused  |  " + TimerState.subject()
+                else TimerState.subject() + (TimerState.topic().takeIf { it.isNotBlank() }?.let { "  |  $it" } ?: "")
+            val col = if (!TimerState.active()) 0xFF8F8A82.toInt() else if (!TimerState.running()) 0xFFE0A030.toInt() else if (TimerState.phase() == "work") 0xFF4CAF7A.toInt() else 0xFFE0A030.toInt()
+            dotV.background = T.round(col, 5)
+            if (TimerState.running()) {
+                if (pulse?.isRunning != true) {
+                    pulse = android.animation.ObjectAnimator.ofFloat(dotV, View.ALPHA, 1f, 0.3f).apply {
+                        duration = 850
+                        repeatMode = android.animation.ValueAnimator.REVERSE
+                        repeatCount = android.animation.ValueAnimator.INFINITE
+                        start()
+                    }
+                }
+            } else {
+                pulse?.cancel()
+                dotV.alpha = 1f
+            }
+        }
+        paintState()
+        card.addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { paintState() }
+
+                override fun onViewDetachedFromWindow(v: View) { pulse?.cancel() }
+            },
         )
         run {
             val goal = Store.i("study_goal_min", 360).coerceAtLeast(30)
@@ -872,18 +903,18 @@ object Cards {
             val done = Repo.minutesOn(today) + (if (TimerState.active()) (TimerState.phaseMs() / 60000).toInt() else 0)
             val frac = done.toFloat() / goal
             val best = DayScore.sessionsOn(today).maxOfOrNull { it.optInt("mins") } ?: 0
-            val goalTxt = c.text("", 12.5f, 2, T.text2)
-            val goalBar = GoalBar(c, frac, if (frac >= 1f) T.sage else T.teal)
+            val goalTxt = c.text("", 11.5f, 2, 0xFFD8D2C9.toInt())
+            val goalBar = GoalBar(c, frac, if (frac >= 1f) 0xFF4CAF7A.toInt() else 0xFF4FB8C4.toInt(), 8)
             fun paintGoal() {
                 val dn = Repo.minutesOn(Targets.today()) + (if (TimerState.active()) (TimerState.phaseMs() / 60000).toInt() else 0)
                 val fr = dn.toFloat() / goal
                 goalTxt.text = "Today ${fmtMins(dn)} of ${fmtMins(goal)}  -  ${(fr * 100).toInt().coerceAtMost(999)}%"
-                goalTxt.setTextColor(if (fr >= 1f) T.textAccent(T.sage) else T.text2)
-                goalBar.update(fr, if (fr >= 1f) T.sage else T.teal)
+                goalTxt.setTextColor(if (fr >= 1f) 0xFF7FD3A0.toInt() else 0xFFD8D2C9.toInt())
+                goalBar.update(fr, if (fr >= 1f) 0xFF4CAF7A.toInt() else 0xFF4FB8C4.toInt())
             }
             goalTxt.text = "Today ${fmtMins(done)} of ${fmtMins(goal)}  -  ${(frac * 100).toInt().coerceAtMost(999)}%"
-            card.addView(goalTxt, lp(-2, -2, 10))
-            card.addView(goalBar, lp(-1, T.dp(14), 6))
+            panel.addView(goalTxt, lp(-2, -2, 8))
+            panel.addView(goalBar, lp(-1, T.dp(8), 5))
             card.whileAttached(15_000L) { paintGoal() }
             val facts = c.hbox()
             facts.addView(PyqUi.chip(c, "Streak ${Repo.streak()} d", T.amber, true))
@@ -970,9 +1001,14 @@ object Cards {
             )
             card.addView(r, lp(-2, -2, 12))
         }
-        card.whileAttached(1000) {
-            val s = TimerState.phaseMs() / 1000
-            state.text = if (TimerState.active()) (if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)) + "  " + TimerState.subject() else "Ready"
+        card.whileAttached(1000) { paintState() }
+        // soft entrance: only when the card was not just shown (rebuilds must not replay it)
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - timerIntroAt > 60_000L) {
+            timerIntroAt = nowMs
+            card.alpha = 0f
+            card.translationY = T.dp(10).toFloat()
+            card.animate().alpha(1f).translationY(0f).setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).start()
         }
         return card
     }
