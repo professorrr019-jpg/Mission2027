@@ -349,7 +349,23 @@ object Cards2 {
         val goal = Store.i("study_goal_min", 360).coerceAtLeast(60)
         card.addView(StudyHeat(c, 20, mins, goal), lp(-1, -2, 8))
         val total = mins.values.sum()
-        card.addView(c.text("Streak ${Repo.streak()} days  -  ${fmtMins(total)} studied in total  -  darker = closer to your ${fmtMins(goal)} goal", 11f, 0, T.text3), lp(-2, -2, 6))
+        val now = LocalDate.now(Repo.zone())
+        val best = mins.maxByOrNull { it.value }
+        val activeMonth = mins.count { it.key.month == now.month && it.key.year == now.year && it.value > 0 }
+        val hit = mins.count { it.value >= goal }
+        val chips = c.hbox()
+        chips.addView(PyqUi.chip(c, "Streak ${Repo.streak()}d", T.sage, true), lpm(-2, -2, 0, 0, 8, 0))
+        chips.addView(PyqUi.chip(c, "$activeMonth days this month", T.teal, false), lpm(-2, -2, 0, 0, 8, 0))
+        chips.addView(PyqUi.chip(c, "$hit goal days", T.gold, false), lpm(-2, -2, 0, 0, 8, 0))
+        card.addView(c.chipRow(chips), lp(-1, -2, 8))
+        card.addView(
+            c.text(
+                (if (best != null) "Best day ${best.key.dayOfMonth} ${best.key.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}: ${fmtMins(best.value)}  -  " else "") +
+                    "${fmtMins(total)} total  -  darker = closer to your ${fmtMins(goal)} goal",
+                11f, 0, T.text3,
+            ),
+            lp(-2, -2, 6),
+        )
         return card
     }
 

@@ -252,6 +252,11 @@ object Cards {
         stat("$left", "mocks ahead", T.terra)
         stat("${Repo.streak()}d", "study streak", T.sage)
         stat(fmtMins(Repo.minutesOn(today)), "studied today", T.amber)
+        // journey bar: how much of the final 365 days has elapsed (turns red inside the last 60 days)
+        val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(today, d).coerceAtLeast(0)
+        val elapsed = (1f - daysLeft / 365f).coerceIn(0f, 1f)
+        card.addView(GoalBar(c, elapsed, if (daysLeft <= 60) T.danger else T.terra, 6), lp(-1, T.dp(6), 12))
+        card.addView(c.text("${(elapsed * 100).toInt()}% of the final year gone  -  $daysLeft days to go", 11f, 1, T.text3), lp(-2, -2, 4))
         // other exams (UPSC Mains, state PCS, mocks): tap + in the header to add one
         Exams.others().forEach { e ->
             val dl = Exams.daysLeft(e)
@@ -827,7 +832,20 @@ object Cards {
                     lpm(-2, -2, 0, 0, 8, 0),
                 )
             }
+            r.addView(
+                c.pill("Custom", "plus", false, T.gold) {
+                    Dlg.input(c, "Focus minutes (10-180)", "e.g. 60", "60", true) { v ->
+                        v.toIntOrNull()?.coerceIn(10, 180)?.let { m ->
+                            Focus.start(c, m, TimerState.subject())
+                            h.refresh()
+                        }
+                    }
+                },
+                lpm(-2, -2, 0, 0, 8, 0),
+            )
             card.addView(c.chipRow(r), lp(-1, -2, 12))
+            val left = (goalMin - done).coerceAtLeast(0)
+            card.addView(c.text(if (left == 0) "Daily goal reached" else "${fmtMins(left)} to reach today's goal", 11.5f, 1, T.text3), lp(-2, -2, 8))
         }
         return card
     }
