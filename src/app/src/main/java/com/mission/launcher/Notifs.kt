@@ -24,6 +24,27 @@ class Notifs : NotificationListenerService() {
 
         @Volatile var inst: Notifs? = null
 
+        class Media(val pkg: String, val title: String, val artist: String, val playing: Boolean)
+
+        /** Active media sessions (YouTube, Chrome, Spotify...) with title, channel/artist and play state. Needs notification access. */
+        fun media(): List<Media> {
+            val me = inst ?: return emptyList()
+            return try {
+                val mm = me.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as android.media.session.MediaSessionManager
+                mm.getActiveSessions(android.content.ComponentName(me, Notifs::class.java)).map { mc ->
+                    val md = mc.metadata
+                    Media(
+                        mc.packageName,
+                        md?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
+                        (md?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ARTIST)).orEmpty(),
+                        mc.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING,
+                    )
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+
         /** Title of the media notification of [pkg] (YouTube shows the video title there), or "" when none is active. */
         fun nowPlaying(pkg: String): String =
             try {

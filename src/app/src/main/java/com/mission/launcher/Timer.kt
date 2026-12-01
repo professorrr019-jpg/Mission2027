@@ -513,9 +513,15 @@ class TimerService : Service() {
 
     /** Study guard: classify the video / music in front, act on time-waste, end the session when the waste limit is hit. */
     private fun guardCheck(fg: String): Boolean {
-        if (!StudyGuard.enabled() || fg == packageName) return false
-        val title = Notifs.nowPlaying(fg)
-        val v = StudyGuard.verdict(fg, title)
+        if (!StudyGuard.enabled()) return false
+        val media = StudyGuard.current(fg)
+        val title = media?.title ?: Notifs.nowPlaying(fg)
+        val v = if (media != null) StudyGuard.verdict(media.pkg, media.title, media.artist) else StudyGuard.verdict(fg, title)
+        // paused or idle media is not time-waste; only what is actually playing or on the feed counts
+        if (media != null && !media.playing && v == StudyGuard.Verdict.FUN && media.pkg == fg) {
+            Store.put("guard_state", "")
+            return false
+        }
         val now = android.os.SystemClock.elapsedRealtime()
         if (v == StudyGuard.Verdict.STUDY) {
             Store.put("guard_state", "study")
@@ -536,7 +542,7 @@ class TimerService : Service() {
                 Store.put("timer_auto_paused", true)
             }
             StudyGuard.stopPlayback(this)
-            val what = title.ifBlank { Apps.byPkg(fg)?.label ?: "video" }.take(60)
+            val what = (media?.title ?: title).ifBlank { Apps.byPkg(fg)?.label ?: "video" }.take(60)
             guardNotify(5030, "Timer ruka: time waste", "\"$what\"  -  " + StudyGuard.line(n))
             ZiteLog.add("guard", "Blocked: $what", TimerState.subject(), TimerState.topic(), 0.0, "strike $n  app $fg")
             toast("Study guard: video band, padhai par lautao")

@@ -45,13 +45,30 @@ object StudyGuard {
         }
     }
 
-    /** Verdict for the app in front: YouTube uses the video title; music / OTT apps are always time-waste. */
-    fun verdict(pkg: String, title: String): Verdict =
-        when {
-            pkg in MUSIC_APPS -> Verdict.FUN
-            pkg == YT -> classify(title)
-            else -> Verdict.UNKNOWN
-        }
+    private val FUN_CHANNELS = listOf("t-series", "zee music", "sony music", "saregama", "tips official", "speed records", "lahari", "yrf", "dharma", "netflix", "hotstar", "mrbeast", "carryminati", "bb ki vaines", "elvish", "triggered insaan", "t series", "vevo", "- topic")
+    private val STUDY_CHANNELS = listOf("drishti", "vision ias", "vajiram", "forum", "insights", "iasbaba", "unacademy", "physics wallah", "khan global", "study iq", "studyiq", "next ias", "shankar ias", "tathastu", "ias", "upsc", "ncert", "nptel", "crash course", "khan academy", "ted-ed", "the hindu", "sansad", "rajya sabha", "lok sabha", "prasar bharati", "dd news")
+    /** Browsers and video players: judged by what they are playing, whichever app it is. */
+    private val PLAYERS = setOf("com.android.chrome", "org.mozilla.firefox", "com.brave.browser", "com.microsoft.emmx", "com.opera.browser", "com.mi.globalbrowser", "com.android.browser", "org.videolan.vlc", "com.mxtech.videoplayer.ad", "com.miui.videoplayer", "org.telegram.messenger", "com.whatsapp", "com.instagram.android", "com.facebook.katana")
+
+    /** Verdict from the media session: title + channel decide; music / OTT apps are always time-waste. */
+    fun verdict(pkg: String, title: String, artist: String = ""): Verdict {
+        if (pkg in MUSIC_APPS) return Verdict.FUN
+        if (pkg != YT && pkg !in PLAYERS) return Verdict.UNKNOWN
+        val ch = artist.lowercase()
+        val byTitle = classify(title)
+        if (STUDY_CHANNELS.any { ch.contains(it) } && byTitle != Verdict.FUN) return Verdict.STUDY
+        if (FUN_CHANNELS.any { ch.contains(it) } && byTitle != Verdict.STUDY) return Verdict.FUN
+        return byTitle
+    }
+
+    /** What is playing right now for the app in front (or any app playing in the background): the most relevant media session. */
+    fun current(fg: String): Notifs.Companion.Media? {
+        val all = Notifs.media()
+        val mine = all.firstOrNull { it.pkg == fg && (it.playing || it.title.isNotBlank()) }
+        if (mine != null) return mine
+        // background audio (a song playing while another app is open) still counts as time-waste
+        return all.firstOrNull { it.playing && (it.pkg in MUSIC_APPS || it.pkg == YT) }
+    }
 
     fun enabled() = Store.b("guard_on", true)
 
