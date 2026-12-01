@@ -534,7 +534,8 @@ class MainActivity : Activity(), Host {
         val safeMode = Store.b("safe_mode", false)
         for (i in 0 until pager.childCount) (pager.getChildAt(i) as? ScrollView)?.let { scrollY[i] = it.scrollY }
         layout = HomeLayout.load()
-        val pages = (0 until layout.length()).map { buildPage(it) }
+        val gen = ++buildGen
+        val pages = (0 until layout.length()).map { buildPage(it, it == keepPage || editing, gen) }
         pager.setPages(pages, keepPage)
         pages.forEachIndexed { i, v -> (v as ScrollView).post { v.scrollTo(0, scrollY[i] ?: 0) } }
         applyInsets()
@@ -543,8 +544,10 @@ class MainActivity : Activity(), Host {
         updateEditBar()
     }
 
-    private fun buildPage(i: Int): View {
-        val p = layout.getJSONObject(i)
+    private var buildGen = 0
+
+    // Current page is built immediately; other pages are filled one per frame so the first paint is fast.
+    private fun buildPage(i: Int, now: Boolean = true, gen: Int = buildGen): View {
         val sv =
             ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
@@ -553,6 +556,21 @@ class MainActivity : Activity(), Host {
                 setPadding(0, topInset, 0, 0)
             }
         attachGestures(sv)
+        if (now) {
+            fillPage(sv, i)
+        } else {
+            sv.postDelayed({
+                if (gen == buildGen && !isFinishing && i < layout.length()) {
+                    fillPage(sv, i)
+                    sv.post { sv.scrollTo(0, scrollY[i] ?: 0) }
+                }
+            }, 60L + 90L * i)
+        }
+        return sv
+    }
+
+    private fun fillPage(sv: ScrollView, i: Int) {
+        val p = layout.getJSONObject(i)
         val col = vbox()
         val wide = resources.configuration.screenWidthDp > 700
         col.setPadding(T.dp(if (wide) 24 else 14), T.dp(8), T.dp(if (wide) 24 else 14), T.dp(maxOf(60, Store.i("dock_icon", 15).coerceIn(10, 72) + 18 + 14 + 24)) + botInset)
@@ -595,7 +613,6 @@ class MainActivity : Activity(), Host {
             )
         }
         sv.addView(col, FrameLayout.LayoutParams(-1, -2))
-        return sv
     }
 
     private fun addCard(
