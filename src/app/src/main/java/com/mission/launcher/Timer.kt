@@ -77,6 +77,7 @@ object TimerState {
         Store.put("timer_running", true)
         Store.put("timer_session_start", now)
         Store.put("timer_session_ms", 0L)
+        Store.put("guard_session_waste_ms", 0L)
         Store.put("timer_auto_paused", false)
         Store.put("timer_idle_paused", false)
         Store.put("pomo_done", 0)
@@ -148,7 +149,10 @@ object TimerState {
                 ),
             )
             MissionSyncWorker.syncNow(Store.app)
+            ZiteLog.add("session", "$subj0 - ${minutes} min", subj0, topic0, minutes.toDouble(), "mode ${mode()}  waste ${Store.l("guard_session_waste_ms") / 60000} min  strikes today ${StudyGuard.strikesToday()}")
+            ZiteLog.flush()
         }
+        Store.put("guard_session_waste_ms", 0L)
         Store.put("timer_active", false)
         Store.put("timer_running", false)
         Store.put("timer_acc", 0L)
@@ -216,6 +220,8 @@ class TimerService : Service() {
     private var labelBase = ""
     private var expanded = false
     private var infoV: TextView? = null
+    private var guardV: TextView? = null
+    private var pauseB: LinearLayout? = null
     private var panelV: View? = null
     private var snapAnim: android.animation.ValueAnimator? = null
     private var compactRun: Runnable? = null
@@ -224,6 +230,7 @@ class TimerService : Service() {
     private var infoAt = 0L
     private var pulse: android.animation.ObjectAnimator? = null
     private var lastUsageCheck = 0L
+    private var lastFlush = 0L
     private var distractedSince = 0L
     private val screenReceiver =
         object : android.content.BroadcastReceiver() {
@@ -404,6 +411,10 @@ class TimerService : Service() {
             autoPauseIfNeeded()
         }
         TimerState.heartbeat(now)
+        if (now - lastFlush >= 120_000L) {
+            lastFlush = now
+            ZiteLog.flush()
+        }
         try { studyNudges() } catch (e: Exception) { Log.e("timer-nudge", e) }
         val (ms, cd) = shownMs()
         if (TimerState.mode() == "pomo" && TimerState.running() && ms <= 0) phaseDone()
@@ -421,8 +432,28 @@ class TimerService : Service() {
             val goal = Store.i("study_goal_min", 360).coerceAtLeast(30)
             val done = Repo.minutesOn(Targets.today()) + (TimerState.phaseMs() / 60000).toInt()
             val fr = done.toFloat() / goal
-            infoV?.text = "Today ${fmtMins(done)} of ${fmtMins(goal)}  |  ${(fr * 100).toInt()}%  |  streak ${Repo.streak()} d"
+            infoV?.text = "Today ${fmtMins(done)}/${fmtMins(goal)}  ${(fr * 100).toInt()}%  |  ${Repo.streak()}d streak"
+            guardV?.let { g ->
+                val st = Store.s("guard_state")
+                val w = StudyGuard.wasteTodayMs() / 60000
+                g.text =
+                    when {
+                        !StudyGuard.enabled() -> "StudyGuard off"
+                        st == "study" -> "Study video  -  counting"
+                        st == "fun" -> "Time waste  -  paused"
+                        else -> "StudyGuard on  |  waste ${w}m  |  ${StudyGuard.strikesToday()} strikes"
+                    }
+                g.setTextColor(if (st == "fun") 0xFFFF8A80.toInt() else if (st == "study") 0xFF8FD8A8.toInt() else 0xFFA9A398.toInt())
+            }
             barV?.update(fr, if (fr >= 1f) T.sage else T.teal)
+        }
+        pauseB?.let { pb ->
+            val want = if (TimerState.running()) "pause" else "play"
+            if (pb.tag != want) {
+                pb.tag = want
+                pb.removeAllViews()
+                pb.addView(pb.context.icon(want, 0xFFF8F5F0.toInt(), 16, 2f))
+            }
         }
         dot?.background =
             T.round(
@@ -475,6 +506,52 @@ class TimerService : Service() {
         }
     }
 
+    private var guardAt = 0L
+    private var wasteTickAt = 0L
+
+    private fun guardNotify(id: Int, title: String, text: String) = nudge(id, title, text)
+
+    /** Study guard: classify the video / music in front, act on time-waste, end the session when the waste limit is hit. */
+    private fun guardCheck(fg: String): Boolean {
+        if (!StudyGuard.enabled() || fg == packageName) return false
+        val title = Notifs.nowPlaying(fg)
+        val v = StudyGuard.verdict(fg, title)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (v == StudyGuard.Verdict.STUDY) {
+            Store.put("guard_state", "study")
+            return true
+        }
+        if (v != StudyGuard.Verdict.FUN) {
+            Store.put("guard_state", "")
+            return false
+        }
+        Store.put("guard_state", "fun")
+        if (wasteTickAt != 0L) StudyGuard.addWaste((now - wasteTickAt).coerceIn(0L, 10_000L))
+        wasteTickAt = now
+        if (now - guardAt >= 45_000L) {
+            guardAt = now
+            val n = StudyGuard.strike()
+            if (TimerState.running()) {
+                TimerState.pause()
+                Store.put("timer_auto_paused", true)
+            }
+            StudyGuard.stopPlayback(this)
+            val what = title.ifBlank { Apps.byPkg(fg)?.label ?: "video" }.take(60)
+            guardNotify(5030, "Timer ruka: time waste", "\"$what\"  -  " + StudyGuard.line(n))
+            ZiteLog.add("guard", "Blocked: $what", TimerState.subject(), TimerState.topic(), 0.0, "strike $n  app $fg")
+            toast("Study guard: video band, padhai par lautao")
+        }
+        val sessionWasteMin = Store.l("guard_session_waste_ms") / 60000L
+        if (sessionWasteMin >= StudyGuard.limitMin() && TimerState.active()) {
+            val r = TimerState.finish(true)
+            ZiteLog.add("waste", "Session ended: waste limit", TimerState.subject(), "", sessionWasteMin.toDouble(), "saved ${r.minutes} min")
+            Store.put("guard_session_waste_ms", 0L)
+            guardNotify(5031, "Timer band kar diya", "$sessionWasteMin min time waste hua. ${r.minutes} min ka study session save hua. Dobara shuru karo jab tayyar ho.")
+            shutdown()
+        }
+        return true
+    }
+
     private fun autoPauseIfNeeded() {
         if (!Store.b("timer_auto_pause", true) || !Usage.granted(this)) {
             distractedSince = 0L
@@ -485,6 +562,20 @@ class TimerService : Service() {
             return
         }
         val packageName = Usage.foregroundPackage(this) ?: return
+        if (packageName != StudyGuard.YT && wasteTickAt != 0L) wasteTickAt = 0L
+        if (guardCheck(packageName)) {
+            if (!TimerState.active()) return
+            // a study video keeps the timer alive even though YouTube is on the distraction list
+            if (Store.s("guard_state") == "study") {
+                if (!TimerState.running() && Store.b("timer_auto_paused")) {
+                    TimerState.resume()
+                    Store.put("timer_auto_paused", false)
+                }
+                distractedSince = 0L
+                return
+            }
+            return
+        }
         val distracted = packageName != this.packageName && packageName in Usage.distraction()
         val isStudyApp = !distracted
         if (TimerState.running() && distracted) {
@@ -567,18 +658,18 @@ class TimerService : Service() {
                 orientation = LinearLayout.VERTICAL
                 // iOS-style glass pill: top-lit gradient, hairline edge, soft shadow
                 background =
-                    android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF2383532.toInt(), 0xF2201F1D.toInt())).apply {
-                        cornerRadius = T.dpf(20f)
-                        setStroke(T.dp(1) / 2 + 1, 0x40FFFFFF)
+                    android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF2323029.toInt(), 0xF2181715.toInt())).apply {
+                        cornerRadius = T.dpf(18f)
+                        setStroke(T.dp(1) / 2 + 1, 0x5CFFFFFF)
                     }
-                padDp(11, 7, 11, 7)
-                T.elevate(this, 8, 20)
+                padDp(9, 6, 9, 6)
+                T.elevate(this, 8, 18)
             }
         val top = c.hbox()
         val d = View(c)
         dot = d
         top.addView(d, LinearLayout.LayoutParams(T.dp(8), T.dp(8)))
-        val tv = c.text("00:00", 14f, 3, 0xFFF3F0EB.toInt()).tabular()
+        val tv = c.text("00:00", 13f, 3, 0xFFFFFFFF.toInt()).tabular()
         timeV = tv
         top.addView(tv, lpm(-2, -2, 8, 0, 0, 0))
         val label =
@@ -587,22 +678,25 @@ class TimerService : Service() {
                     TimerState.topic().takeIf {
                         it.isNotBlank()
                     }?.let { " - $it" }.orEmpty(),
-                11f,
+                10f,
                 1,
-                0xFFB9B3AA.toInt(),
+                0xFFD6D0C6.toInt(),
                 1,
             )
         labelV = label
         labelBase = label.text.toString()
-        label.maxWidth = T.dp(240)
+        label.maxWidth = T.dp(130)
         label.ellipsize = android.text.TextUtils.TruncateAt.END
         top.addView(label, lpm(-2, -2, 8, 0, 0, 0))
         root.addView(top)
         val det = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; padDp(0, 6, 0, 0) }
-        val info = c.text("", 10.5f, 1, 0xFFB9B3AA.toInt())
-        val goalBar = GoalBar(c, 0f, T.sage, 5)
+        val info = c.text("", 9.5f, 1, 0xFFD6D0C6.toInt())
+        val info2 = c.text("", 9.5f, 2, 0xFF8FD8A8.toInt())
+        val goalBar = GoalBar(c, 0f, T.sage, 4)
         det.addView(info)
-        det.addView(goalBar, LinearLayout.LayoutParams(-1, T.dp(5)).apply { topMargin = T.dp(4) })
+        det.addView(info2, lp(-2, -2, 1))
+        guardV = info2
+        det.addView(goalBar, LinearLayout.LayoutParams(-1, T.dp(4)).apply { topMargin = T.dp(4) })
         root.addView(det)
         infoV = info
         barV = goalBar
@@ -622,21 +716,22 @@ class TimerService : Service() {
             f: () -> Unit,
         ): View =
             c.hbox().apply {
-                background = T.round(T.withAlpha(tint, 0.28f), 17)
-                padDp(10, 8, 10, 8)
+                background = T.round(T.withAlpha(tint, 0.34f), 15)
+                padDp(9, 6, 9, 6)
                 contentDescription = lbl
                 addView(c.icon(ic, 0xFFF8F5F0.toInt(), 16, 2f))
                 setOnClickListener { f() }
             }
-        pn.addView(
+        pauseB = null
+        val pauseBtn =
             b("pause", "Pause", 0xFFE0A030.toInt()) {
                 Store.put("timer_auto_paused", false)
                 Store.put("timer_idle_paused", false)
                 if (TimerState.running()) TimerState.pause() else TimerState.resume()
                 tick()
-            },
-            lpm(-2, -2, 0, 0, 6, 0),
-        )
+            }
+        pauseB = pauseBtn as? LinearLayout
+        pn.addView(pauseBtn, lpm(-2, -2, 0, 0, 6, 0))
         pn.addView(
             b("stop", "Save", 0xFF4CAF7A.toInt()) {
                 toast(TimerState.finish(true).message)
@@ -799,6 +894,8 @@ class TimerService : Service() {
         Overlay.remove(applicationContext, "timer")
         pill = null
         infoV = null
+        guardV = null
+        pauseB = null
         barV = null
         detV = null
         stopForeground(STOP_FOREGROUND_REMOVE)

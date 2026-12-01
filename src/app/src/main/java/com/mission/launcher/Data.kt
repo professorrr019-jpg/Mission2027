@@ -210,7 +210,7 @@ object Zite {
         }
 
     // ---- REST ----
-    private fun post(
+    fun post(
         path: String,
         body: JSONObject,
     ): JSONObject {

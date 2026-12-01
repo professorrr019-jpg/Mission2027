@@ -22,6 +22,17 @@ class Notifs : NotificationListenerService() {
                 "com.google.android.apps.classroom",
             )
 
+        @Volatile var inst: Notifs? = null
+
+        /** Title of the media notification of [pkg] (YouTube shows the video title there), or "" when none is active. */
+        fun nowPlaying(pkg: String): String =
+            try {
+                inst?.activeNotifications?.firstOrNull { it.packageName == pkg && it.notification.category == Notification.CATEGORY_TRANSPORT }
+                    ?.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+            } catch (e: Exception) {
+                ""
+            }
+
         fun block(): Set<String> = if (Store.has("block_apps")) Store.stringList("block_apps").toSet() else DEFAULT_BLOCK.toSet()
 
         fun keep(): Set<String> = if (Store.has("keep_apps")) Store.stringList("keep_apps").toSet() else DEFAULT_KEEP.toSet()
@@ -53,6 +64,14 @@ class Notifs : NotificationListenerService() {
                 if (id.isNotBlank()) Store.update("important", id) { it.put("digest_sent", true) }
             }
         }
+    }
+
+    override fun onListenerConnected() {
+        inst = this
+    }
+
+    override fun onListenerDisconnected() {
+        if (inst === this) inst = null
     }
 
     override fun onNotificationPosted(s: StatusBarNotification) {

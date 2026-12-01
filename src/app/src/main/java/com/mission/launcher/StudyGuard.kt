@@ -1,0 +1,180 @@
+package com.mission.launcher
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.view.KeyEvent
+import org.json.JSONObject
+
+/**
+ * Study guard: while the timer runs, decides if the video / music on screen is study or time-waste.
+ * Reads the media notification title (no screen capture, no accessibility), so YouTube lectures keep the
+ * timer alive while songs, vlogs, trailers and reels pause it, stop the playback and push you back to study.
+ */
+object StudyGuard {
+    enum class Verdict { STUDY, FUN, UNKNOWN }
+
+    private val STUDY_WORDS =
+        listOf(
+            "upsc", "ias", "ips", "civil service", "cse", "prelims", "mains", "pyq", "ncert", "lecture", "class ", "lec ", "chapter", "notes",
+            "philosophy", "ethics", "polity", "history", "geography", "economy", "environment", "science", "current affairs", "editorial", "newspaper", "the hindu",
+            "drishti", "vision ias", "vajiram", "forum ias", "insights", "iasbaba", "unacademy", "physics wallah", "khan sir", "study", "syllabus", "strategy", "answer writing",
+            "mcq", "revision", "concept", "explained", "tutorial", "course", "exam", "optional", "gs ", "gs1", "gs2", "gs3", "gs4", "csat", "essay", "ethics", "kant", "plato",
+            "socrates", "aristotle", "hegel", "advaita", "buddhism", "jainism", "sankhya", "yoga", "nyaya", "mimamsa", "वेदांत", "दर्शन", "नीतिशास्त्र", "इतिहास", "भूगोल", "राजव्यवस्था",
+            "अर्थव्यवस्था", "पर्यावरण", "करंट अफेयर्स", "संपादकीय", "यूपीएससी", "आईएएस", "व्याख्यान", "क्लास", "नोट्स", "अध्याय", "परीक्षा", "प्रीलिम्स", "मेन्स", "रणनीति",
+        )
+    private val FUN_WORDS =
+        listOf(
+            "official video", "lyrics", "lyrical", "song", "songs", "music video", "full song", "audio", "remix", "dj ", "mashup", "jukebox", "bgm", "trailer", "teaser", "movie", "full movie",
+            "web series", "episode", "comedy", "funny", "prank", "roast", "vlog", "reaction", "gameplay", "gaming", "bgmi", "free fire", "minecraft", "shorts", "reels", "tiktok", "memes",
+            "bollywood", "punjabi", "bhojpuri", "haryanvi", "item song", "romantic", "love story", "ipl", "cricket highlights", "match highlights", "live stream", "celebrity", "gossip", "unboxing",
+            "गाना", "गाने", "सॉन्ग", "वीडियो सॉन्ग", "फिल्म", "कॉमेडी", "वायरल", "रील", "ट्रेलर", "भोजपुरी", "पंजाबी",
+        )
+    private val MUSIC_APPS = setOf("com.google.android.apps.youtube.music", "com.spotify.music", "com.jio.media.jiobeats", "com.gaana", "com.bsbportal.music", "in.startv.hotstar", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient")
+    const val YT = "com.google.android.youtube"
+
+    fun classify(title: String): Verdict {
+        val t = title.lowercase()
+        if (t.isBlank()) return Verdict.UNKNOWN
+        val study = STUDY_WORDS.count { t.contains(it) }
+        val fun_ = FUN_WORDS.count { t.contains(it) }
+        return when {
+            study > 0 && study >= fun_ -> Verdict.STUDY
+            fun_ > 0 -> Verdict.FUN
+            else -> Verdict.UNKNOWN
+        }
+    }
+
+    /** Verdict for the app in front: YouTube uses the video title; music / OTT apps are always time-waste. */
+    fun verdict(pkg: String, title: String): Verdict =
+        when {
+            pkg in MUSIC_APPS -> Verdict.FUN
+            pkg == YT -> classify(title)
+            else -> Verdict.UNKNOWN
+        }
+
+    fun enabled() = Store.b("guard_on", true)
+
+    fun closes() = Store.b("guard_close", true)
+
+    fun limitMin() = Store.i("guard_limit_min", 6).coerceIn(2, 60)
+
+    private val LINES =
+        listOf(
+            "Yeh study video nahi hai. Wapas padhai par, Surendra.",
+            "Rank 300 ke neeche chahiye. Yeh video us raste ka nahi hai.",
+            "Abhi block chal raha hai. Timer ruka hai, video band kar diya.",
+            "Dobara? Ek kaam kar: ek page padh, phir sochna.",
+            "Aaj ki wasted limit paas hai. Seedha padhai par lautna.",
+        )
+
+    fun line(strikes: Int) = LINES[(strikes - 1).coerceIn(0, LINES.size - 1)]
+
+    /** Pause whatever is playing, then show the home screen so the video is no longer in front. */
+    fun stopPlayback(c: Context) {
+        try {
+            val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
+        } catch (e: Exception) {
+            Log.e("guard-pause", e)
+        }
+        if (!closes()) return
+        try {
+            c.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            Log.e("guard-home", e)
+        }
+    }
+
+    fun strikesToday(): Int = if (Store.s("guard_day") == Store.today()) Store.i("guard_strikes") else 0
+
+    fun wasteTodayMs(): Long = if (Store.s("guard_day") == Store.today()) Store.l("guard_waste_ms") else 0L
+
+    private fun rollDay() {
+        if (Store.s("guard_day") != Store.today()) {
+            Store.put("guard_day", Store.today())
+            Store.put("guard_strikes", 0)
+            Store.put("guard_waste_ms", 0L)
+        }
+    }
+
+    fun addWaste(ms: Long) {
+        rollDay()
+        Store.put("guard_waste_ms", Store.l("guard_waste_ms") + ms)
+        Store.put("guard_session_waste_ms", Store.l("guard_session_waste_ms") + ms)
+    }
+
+    fun strike(): Int {
+        rollDay()
+        val n = Store.i("guard_strikes") + 1
+        Store.put("guard_strikes", n)
+        return n
+    }
+}
+
+/** Offline-safe log of timer sessions and guard events, pushed to the Zite table "Study Timer Log". */
+object ZiteLog {
+    private const val TABLE = "t8R3ZcKycr9"
+    private const val F_EVENT = "furqDsevGvh"
+    private const val F_KIND = "fcekjFe4Ghm"
+    private const val F_SUBJ = "feBXTEcFbpM"
+    private const val F_TOPIC = "f6JbZArjTjE"
+    private const val F_MIN = "fxaZkmLHVD6"
+    private const val F_DETAIL = "fqmHhe2sttt"
+    private const val F_AT = "fkADAh3uo1G"
+
+    @Volatile private var busy = false
+
+    @Volatile var lastOk = 0L
+
+    fun add(kind: String, event: String, subject: String = "", topic: String = "", mins: Double = 0.0, detail: String = "") {
+        try {
+            val rows = Store.rows("zlog_out")
+            if (rows.size > 300) Store.replace("zlog_out", rows.takeLast(200))
+            Store.add("zlog_out", obj("kind" to kind, "event" to event, "subject" to subject, "topic" to topic, "mins" to mins, "detail" to detail, "at" to System.currentTimeMillis()))
+        } catch (e: Exception) {
+            Log.e("zlog-add", e)
+        }
+    }
+
+    fun pending() = Store.rows("zlog_out").size
+
+    /** Push queued rows on a worker thread; rows leave the queue only after Zite accepted them. */
+    fun flush() {
+        if (busy || !Zite.hasKey() || pending() == 0) return
+        busy = true
+        Thread {
+            try {
+                val rows = Store.rows("zlog_out").take(25)
+                val recs = org.json.JSONArray()
+                rows.forEach { r ->
+                    val f = JSONObject()
+                    f.put(F_EVENT, r.optString("event"))
+                    f.put(F_KIND, r.optString("kind"))
+                    f.put(F_SUBJ, r.optString("subject"))
+                    f.put(F_TOPIC, r.optString("topic"))
+                    f.put(F_MIN, r.optDouble("mins", 0.0))
+                    f.put(F_DETAIL, r.optString("detail"))
+                    f.put(F_AT, java.time.Instant.ofEpochMilli(r.optLong("at")).toString())
+                    recs.put(JSONObject().put("fields", f))
+                }
+                val body = JSONObject().put("records", recs)
+                val base = "/bases/${Zite.db()}/tables/$TABLE/records"
+                try {
+                    Zite.post(base, body)
+                } catch (e: Exception) {
+                    Zite.post("$base/create", body)
+                }
+                rows.forEach { Store.remove("zlog_out", it.optString("id")) }
+                lastOk = System.currentTimeMillis()
+                Store.put("zlog_last_ok", lastOk)
+            } catch (e: Exception) {
+                Store.put("zlog_err", (e.message ?: "error").take(120))
+                Log.e("zlog-flush", e)
+            } finally {
+                busy = false
+            }
+        }.start()
+    }
+}

@@ -955,6 +955,22 @@ object Cards {
             flag("Study mode home", "study_mode_home", true)
             card.addView(c.text("Automation", 11f, 3, T.text3), lp(-2, -2, 6))
             card.addView(c.chipRow(auto), lp(-1, -2, 4))
+            val gd = c.hbox()
+            fun gflag(label: String, key: String) {
+                gd.addView(c.pill(label, null, Store.b(key, true), T.sage) { Store.put(key, !Store.b(key, true)); h.refresh() }, lpm(-2, -2, 0, 0, 8, 0))
+            }
+            gflag("Study guard", "guard_on")
+            gflag("Close video", "guard_close")
+            gd.addView(
+                c.pill("Waste limit ${StudyGuard.limitMin()}m", null, false, T.rose) {
+                    Dlg.input(c, "Stop timer after this many minutes of time-waste (2-60)", "6", StudyGuard.limitMin().toString(), true) { v ->
+                        v.toIntOrNull()?.let { Store.put("guard_limit_min", it.coerceIn(2, 60)); h.refresh() }
+                    }
+                },
+                lpm(-2, -2, 0, 0, 8, 0),
+            )
+            card.addView(c.text("Guard: songs, reels and non-study videos pause the timer, stop playback and nudge you back. Study videos keep it running. Synced to Zite 'Study Timer Log'.", 10.5f, 0, T.text3), lp(-2, -2, 6))
+            card.addView(c.chipRow(gd), lp(-1, -2, 4))
         }
         if (!TimerState.active()) {
             val chips = c.hbox()
