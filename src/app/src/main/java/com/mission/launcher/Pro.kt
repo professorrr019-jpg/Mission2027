@@ -314,13 +314,19 @@ object DayScore {
         }
 
         var last: Result? = null
+        var busy = false
         fun refresh() {
+            if (busy || c.isFinishing || c.isDestroyed) return
+            busy = true
             Thread {
                 val r = try { compute(c) } catch (e: Exception) { Log.e("score", e); null }
                 if (r != null) {
                     save(r)
                     backfill(c)
-                    c.runOnUiThread { last = r; bind(r) }
+                }
+                c.runOnUiThread {
+                    busy = false
+                    if (r != null && !c.isFinishing && !c.isDestroyed) { last = r; bind(r) }
                 }
             }.start()
         }
@@ -504,6 +510,11 @@ object PaceCard {
             r.addView(c.text(v, 12.5f, 3, T.textAccent(k)))
             card.addView(r, lp(-1, -2, 6))
         }
+        if (all.isNotEmpty()) {
+            val frac = (all.size - rem).toFloat() / all.size
+            card.addView(GoalBar(c, frac, col, 7), lp(-1, T.dp(7), 6))
+            card.addView(c.text("${(frac * 100).toInt()}% of syllabus topics marked done", 11f, 1, T.text3), lp(-2, -2, 4))
+        }
         line("Topics left", "$rem of ${all.size}", T.accent)
         line("Needed per day", "%.1f topics  ~ %d min".format(perDay, needMin), T.amber)
         line("Your 7-day average", "$week min a day", col)
@@ -513,7 +524,23 @@ object PaceCard {
             card.addView(c.text("${wk.size} weak topics (backlog / revise)", 12f, 2, T.textAccent(T.danger)), lp(-2, -2, 8))
             card.addView(c.pill("Create weak-topic target", "target", false, T.danger) { makeWeakTarget(h.act); h.refresh() }, lp(-2, -2, 6))
         }
-        card.addView(c.text("Estimate uses $perTopic min per topic.", 10.5f, 0, T.text3), lp(-2, -2, 6))
+        // projected finish at the current 7-day pace
+        if (rem > 0 && week > 0) {
+            val daysNeeded = Math.ceil(rem.toDouble() * perTopic / week).toLong()
+            val fin = Targets.today().plusDays(daysNeeded)
+            val late = fin.isAfter(Repo.examDate())
+            line("At your pace, done by", fin.dayOfMonth.toString() + " " + fin.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH) + " " + fin.year, if (late) T.danger else T.sage)
+        }
+        card.addView(
+            c.text("Estimate uses $perTopic min per topic. Tap to change.", 10.5f, 0, T.text3).apply {
+                tap(false) {
+                    Dlg.input(c, "Minutes per topic (15-180)", "45", perTopic.toString(), true) { v ->
+                        v.toIntOrNull()?.let { Store.put("pace_mins_per_topic", it.coerceIn(15, 180)); h.refresh() }
+                    }
+                }
+            },
+            lp(-2, -2, 6),
+        )
         return card
     }
 }
