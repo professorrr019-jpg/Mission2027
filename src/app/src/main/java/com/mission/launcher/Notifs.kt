@@ -45,6 +45,19 @@ class Notifs : NotificationListenerService() {
             }
         }
 
+        /** Pause the media session of one app through its own controller (no key broadcast that could hit another app). */
+        fun pause(pkg: String): Boolean {
+            val me = inst ?: return false
+            return try {
+                val mm = me.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as android.media.session.MediaSessionManager
+                val mc = mm.getActiveSessions(android.content.ComponentName(me, Notifs::class.java)).firstOrNull { it.packageName == pkg } ?: return false
+                mc.transportControls.pause()
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
         /** Title of the media notification of [pkg] (YouTube shows the video title there), or "" when none is active. */
         fun nowPlaying(pkg: String): String =
             try {

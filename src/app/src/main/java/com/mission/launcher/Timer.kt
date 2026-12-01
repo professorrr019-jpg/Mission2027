@@ -408,7 +408,7 @@ class TimerService : Service() {
         val now = System.currentTimeMillis()
         if (now - lastUsageCheck >= 3000L) {
             lastUsageCheck = now
-            autoPauseIfNeeded()
+            try { autoPauseIfNeeded() } catch (e: Exception) { Log.e("timer-autopause", e) }
         }
         TimerState.heartbeat(now)
         if (now - lastFlush >= 120_000L) {
@@ -438,12 +438,13 @@ class TimerService : Service() {
                 val w = StudyGuard.wasteTodayMs() / 60000
                 g.text =
                     when {
-                        !StudyGuard.enabled() -> "StudyGuard off"
+                        !StudyGuard.enabled() -> "Guard off"
                         st == "study" -> "Study video  -  counting"
                         st == "fun" -> "Time waste  -  paused"
-                        else -> "StudyGuard on  |  waste ${w}m  |  ${StudyGuard.strikesToday()} strikes"
+                        st == "unsure" -> "Not study  -  paused"
+                        else -> "Guard on  |  waste ${w}m  |  ${StudyGuard.strikesToday()} strikes"
                     }
-                g.setTextColor(if (st == "fun") 0xFFFF8A80.toInt() else if (st == "study") 0xFF8FD8A8.toInt() else 0xFFA9A398.toInt())
+                g.setTextColor(if (st == "fun" || st == "unsure") 0xFFFF8A80.toInt() else if (st == "study") 0xFF8FD8A8.toInt() else 0xFFA9A398.toInt())
             }
             barV?.update(fr, if (fr >= 1f) T.sage else T.teal)
         }
@@ -507,55 +508,94 @@ class TimerService : Service() {
     }
 
     private var guardAt = 0L
+    private var unsureAt = 0L
     private var wasteTickAt = 0L
 
     private fun guardNotify(id: Int, title: String, text: String) = nudge(id, title, text)
 
-    /** Study guard: classify the video / music in front, act on time-waste, end the session when the waste limit is hit. */
+    private fun pauseForGuard() {
+        if (TimerState.running()) {
+            TimerState.pause()
+            Store.put("timer_auto_paused", true)
+        }
+    }
+
+    /** Count non-study time; end the session when the waste limit for it is reached. */
+    private fun accrueWaste(wasting: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!wasting) {
+            wasteTickAt = 0L
+            return
+        }
+        if (wasteTickAt != 0L) StudyGuard.addWaste((now - wasteTickAt).coerceIn(0L, 10_000L))
+        wasteTickAt = now
+        val min = Store.l("guard_session_waste_ms") / 60000L
+        if (min >= StudyGuard.limitMin() && TimerState.active()) {
+            val r = TimerState.finish(true)
+            ZiteLog.add("waste", "Session ended: waste limit", TimerState.subject(), "", min.toDouble(), "saved ${r.minutes} min")
+            Store.put("guard_session_waste_ms", 0L)
+            guardNotify(5031, "Timer band kar diya", "$min min time waste hua. ${r.minutes} min ka study session save hua. Dobara shuru karo jab tayyar ho.")
+            shutdown()
+        }
+    }
+
+    /**
+     * Study guard. Returns true when it decided this tick. The timer runs only for study: a study video, a study app or this launcher.
+     * Songs / entertainment: pause timer + pause that video only (YouTube stays open). Unknown videos and the YouTube feed: pause timer.
+     */
     private fun guardCheck(fg: String): Boolean {
-        if (!StudyGuard.enabled()) return false
+        if (!StudyGuard.enabled() || !TimerState.active()) return false
+        val ytFront = fg == StudyGuard.YT
         val media = StudyGuard.current(fg)
         val title = media?.title ?: Notifs.nowPlaying(fg)
         val v = if (media != null) StudyGuard.verdict(media.pkg, media.title, media.artist) else StudyGuard.verdict(fg, title)
-        // paused or idle media is not time-waste; only what is actually playing or on the feed counts
-        if (media != null && !media.playing && v == StudyGuard.Verdict.FUN && media.pkg == fg) {
-            Store.put("guard_state", "")
-            return false
-        }
+        val playing = media?.playing == true
         val now = android.os.SystemClock.elapsedRealtime()
-        if (v == StudyGuard.Verdict.STUDY) {
-            Store.put("guard_state", "study")
-            return true
-        }
-        if (v != StudyGuard.Verdict.FUN) {
-            Store.put("guard_state", "")
-            return false
-        }
-        Store.put("guard_state", "fun")
-        if (wasteTickAt != 0L) StudyGuard.addWaste((now - wasteTickAt).coerceIn(0L, 10_000L))
-        wasteTickAt = now
-        if (now - guardAt >= 45_000L) {
-            guardAt = now
-            val n = StudyGuard.strike()
-            if (TimerState.running()) {
-                TimerState.pause()
-                Store.put("timer_auto_paused", true)
+        val state =
+            when {
+                v == StudyGuard.Verdict.FUN && (playing || ytFront) && (media == null || media.pkg == fg || playing) -> "fun"
+                v == StudyGuard.Verdict.STUDY && media != null && (media.pkg == fg || ytFront) -> "study"
+                ytFront && StudyGuard.strict() -> "unsure"
+                media != null && playing && media.pkg == fg && fg != packageName && StudyGuard.strict() && v == StudyGuard.Verdict.UNKNOWN && media.pkg != "" && StudyGuard.isVideoApp(fg) -> "unsure"
+                else -> ""
             }
-            StudyGuard.stopPlayback(this)
-            val what = (media?.title ?: title).ifBlank { Apps.byPkg(fg)?.label ?: "video" }.take(60)
-            guardNotify(5030, "Timer ruka: time waste", "\"$what\"  -  " + StudyGuard.line(n))
-            ZiteLog.add("guard", "Blocked: $what", TimerState.subject(), TimerState.topic(), 0.0, "strike $n  app $fg")
-            toast("Study guard: video band, padhai par lautao")
+        Store.put("guard_state", state)
+        when (state) {
+            "study" -> {
+                accrueWaste(false)
+                if (!TimerState.running() && Store.b("timer_auto_paused")) {
+                    TimerState.resume()
+                    Store.put("timer_auto_paused", false)
+                }
+                return true
+            }
+            "fun" -> {
+                pauseForGuard()
+                accrueWaste(true)
+                if (now - guardAt >= 45_000L) {
+                    guardAt = now
+                    val n = StudyGuard.strike()
+                    StudyGuard.stopPlayback(this, media?.pkg ?: fg, n >= 3 || StudyGuard.closes())
+                    val what = (media?.title ?: title).ifBlank { Apps.byPkg(fg)?.label ?: "video" }.take(60)
+                    guardNotify(5030, "Timer ruka: time waste", "\"$what\"  -  " + StudyGuard.line(n))
+                    ZiteLog.add("guard", "Blocked: $what", TimerState.subject(), TimerState.topic(), 0.0, "strike $n  app ${media?.pkg ?: fg}")
+                    toast("Video roka gaya, padhai par lautao")
+                }
+                return true
+            }
+            "unsure" -> {
+                pauseForGuard()
+                accrueWaste(true)
+                if (now - unsureAt >= 90_000L) {
+                    unsureAt = now
+                    val what = (media?.title ?: "").take(60)
+                    guardNotify(5032, "Timer ruka: study video nahi mila", (if (what.isNotBlank()) "\"$what\" study jaisa nahi laga. " else "YouTube feed / unknown video. ") + "Timer sirf study video par chalta hai. Study hai toh timer pill me tick dabao.")
+                    ZiteLog.add("guard", "Paused (not study): " + what.ifBlank { "feed" }, TimerState.subject(), "", 0.0, "unsure")
+                }
+                return true
+            }
         }
-        val sessionWasteMin = Store.l("guard_session_waste_ms") / 60000L
-        if (sessionWasteMin >= StudyGuard.limitMin() && TimerState.active()) {
-            val r = TimerState.finish(true)
-            ZiteLog.add("waste", "Session ended: waste limit", TimerState.subject(), "", sessionWasteMin.toDouble(), "saved ${r.minutes} min")
-            Store.put("guard_session_waste_ms", 0L)
-            guardNotify(5031, "Timer band kar diya", "$sessionWasteMin min time waste hua. ${r.minutes} min ka study session save hua. Dobara shuru karo jab tayyar ho.")
-            shutdown()
-        }
-        return true
+        return false
     }
 
     private fun autoPauseIfNeeded() {
@@ -568,21 +608,10 @@ class TimerService : Service() {
             return
         }
         val packageName = Usage.foregroundPackage(this) ?: return
-        if (packageName != StudyGuard.YT && wasteTickAt != 0L) wasteTickAt = 0L
-        if (guardCheck(packageName)) {
-            if (!TimerState.active()) return
-            // a study video keeps the timer alive even though YouTube is on the distraction list
-            if (Store.s("guard_state") == "study") {
-                if (!TimerState.running() && Store.b("timer_auto_paused")) {
-                    TimerState.resume()
-                    Store.put("timer_auto_paused", false)
-                }
-                distractedSince = 0L
-                return
-            }
-            return
-        }
-        val distracted = packageName != this.packageName && packageName in Usage.distraction()
+        if (try { guardCheck(packageName) } catch (e: Exception) { Log.e("guard", e); false }) return
+        val strictNon = StudyGuard.enabled() && StudyGuard.strict() && packageName != this.packageName && StudyGuard.nonStudyApp(packageName)
+        val distracted = packageName != this.packageName && (packageName in Usage.distraction() || strictNon)
+        accrueWaste(distracted && StudyGuard.enabled())
         val isStudyApp = !distracted
         if (TimerState.running() && distracted) {
             val graceMs = if (FeatureRegistry.enabled("x12_autopause_grace")) Store.i("autopause_grace_seconds", 10).coerceIn(0, 120) * 1000L else 0L
@@ -739,6 +768,24 @@ class TimerService : Service() {
         pauseB = pauseBtn as? LinearLayout
         pn.addView(pauseBtn, lpm(-2, -2, 0, 0, 6, 0))
         pn.addView(
+            b("check", "Count as study", 0xFF5AA9E6.toInt()) {
+                val m = StudyGuard.current(Slot.fgPkg)
+                if (m != null && m.title.isNotBlank()) {
+                    StudyGuard.allow(m.title)
+                    Store.put("guard_state", "study")
+                    if (!TimerState.running() && Store.b("timer_auto_paused")) {
+                        TimerState.resume()
+                        Store.put("timer_auto_paused", false)
+                    }
+                    toast("Yeh video study maana gaya")
+                    tick()
+                } else {
+                    toast("Koi video nahi chal raha")
+                }
+            },
+            lpm(-2, -2, 0, 0, 6, 0),
+        )
+        pn.addView(
             b("stop", "Save", 0xFF4CAF7A.toInt()) {
                 toast(TimerState.finish(true).message)
                 shutdown()
@@ -822,6 +869,12 @@ class TimerService : Service() {
             } else {
                 pulse?.cancel()
                 dot?.alpha = 1f
+                pulse = android.animation.ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.55f).apply {
+                    duration = 1200
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                    start()
+                }
                 infoAt = 0L
                 root.scaleX = 0.8f
                 root.scaleY = 0.8f

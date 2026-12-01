@@ -52,6 +52,7 @@ object StudyGuard {
 
     /** Verdict from the media session: title + channel decide; music / OTT apps are always time-waste. */
     fun verdict(pkg: String, title: String, artist: String = ""): Verdict {
+        if (allowed(title)) return Verdict.STUDY
         if (pkg in MUSIC_APPS) return Verdict.FUN
         if (pkg != YT && pkg !in PLAYERS) return Verdict.UNKNOWN
         val ch = artist.lowercase()
@@ -60,6 +61,8 @@ object StudyGuard {
         if (FUN_CHANNELS.any { ch.contains(it) } && byTitle != Verdict.STUDY) return Verdict.FUN
         return byTitle
     }
+
+    fun isVideoApp(pkg: String) = pkg == YT || (pkg in PLAYERS && pkg != "org.telegram.messenger" && pkg != "com.whatsapp" && pkg != "com.instagram.android" && pkg != "com.facebook.katana")
 
     /** What is playing right now for the app in front (or any app playing in the background): the most relevant media session. */
     fun current(fg: String): Notifs.Companion.Media? {
@@ -72,7 +75,30 @@ object StudyGuard {
 
     fun enabled() = Store.b("guard_on", true)
 
-    fun closes() = Store.b("guard_close", true)
+    fun closes() = Store.b("guard_close", false)
+
+    fun strict() = Store.b("guard_strict", true)
+
+    fun allowed(title: String) = title.isNotBlank() && Store.stringList("guard_allow").contains(title.lowercase().take(80))
+
+    fun allow(title: String) {
+        if (title.isBlank()) return
+        val l = Store.stringList("guard_allow").toMutableList()
+        l.add(title.lowercase().take(80))
+        Store.setStringList("guard_allow", l.takeLast(60))
+    }
+
+    private val CHAT = listOf("whatsapp", "telegram", "messag", "mms", "contacts", "dialer", "phone", "signal", "gmail", "mail")
+
+    /** Social and media apps that are not on the study list: the timer must not run while they are in front. */
+    fun nonStudyApp(pkg: String): Boolean {
+        if (pkg in Apps.study()) return false
+        val e = Apps.byPkg(pkg) ?: return false
+        val k = (e.pkg + " " + e.label).lowercase()
+        if (CHAT.any { k.contains(it) }) return false
+        val g = Apps.group(e)
+        return g == 2 || g == 3
+    }
 
     fun limitMin() = Store.i("guard_limit_min", 6).coerceIn(2, 60)
 
@@ -87,16 +113,18 @@ object StudyGuard {
 
     fun line(strikes: Int) = LINES[(strikes - 1).coerceIn(0, LINES.size - 1)]
 
-    /** Pause whatever is playing, then show the home screen so the video is no longer in front. */
-    fun stopPlayback(c: Context) {
-        try {
-            val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
-            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
-        } catch (e: Exception) {
-            Log.e("guard-pause", e)
+    /** Pause only the video that is playing (YouTube stays open); optionally show home after repeated strikes. */
+    fun stopPlayback(c: Context, pkg: String, goHome: Boolean) {
+        if (!Notifs.pause(pkg)) {
+            try {
+                val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
+                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
+            } catch (e: Exception) {
+                Log.e("guard-pause", e)
+            }
         }
-        if (!closes()) return
+        if (!goHome) return
         try {
             c.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {

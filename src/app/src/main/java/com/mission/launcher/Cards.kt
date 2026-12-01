@@ -960,7 +960,8 @@ object Cards {
                 gd.addView(c.pill(label, null, Store.b(key, true), T.sage) { Store.put(key, !Store.b(key, true)); h.refresh() }, lpm(-2, -2, 0, 0, 8, 0))
             }
             gflag("Study guard", "guard_on")
-            gflag("Close video", "guard_close")
+            gflag("Strict study only", "guard_strict")
+            gd.addView(c.pill("Go home on 3rd strike", null, Store.b("guard_close", false), T.sage) { Store.put("guard_close", !Store.b("guard_close", false)); h.refresh() }, lpm(-2, -2, 0, 0, 8, 0))
             gd.addView(
                 c.pill("Waste limit ${StudyGuard.limitMin()}m", null, false, T.rose) {
                     Dlg.input(c, "Stop timer after this many minutes of time-waste (2-60)", "6", StudyGuard.limitMin().toString(), true) { v ->
@@ -969,7 +970,7 @@ object Cards {
                 },
                 lpm(-2, -2, 0, 0, 8, 0),
             )
-            card.addView(c.text("Guard: songs, reels and non-study videos pause the timer, stop playback and nudge you back. Study videos keep it running. Synced to Zite 'Study Timer Log'.", 10.5f, 0, T.text3), lp(-2, -2, 6))
+            card.addView(c.text("Strict: the timer runs only on study videos, study apps and this launcher. Songs/entertainment: that video is paused (YouTube stays open). Unknown videos and the feed pause the timer; tap the tick in the timer pill to count a video as study. Synced to Zite 'Study Timer Log'.", 10.5f, 0, T.text3), lp(-2, -2, 6))
             card.addView(c.chipRow(gd), lp(-1, -2, 4))
         }
         if (!TimerState.active()) {
