@@ -107,6 +107,31 @@ object Auto {
             Rule("n12", "Smart", "Monday weak-topic target", "t=07:00;dow=1", "New week: open Prelims pace and make a target from your weakest topics.", "n"),
             Rule("n13", "Smart", "Morning philosophy quote", "t=07:00", "", "quote"),
             Rule("n14", "Smart", "Evening philosophy quote", "t=15:10", "", "quote"),
+            // ---- planner, water, streak and notebook automations ----
+            Rule("a01", "Planner", "Add due revisions to today's plan", "t=07:05", "", "addrev", true),
+            Rule("a02", "Planner", "Roll unfinished tasks to tomorrow", "t=23:50", "", "roll", true),
+            Rule("a16", "Planner", "Tasks left this evening", "t=20:30;tasks>0", "You still have open tasks today. Finish the smallest one first."),
+            Rule("a17", "Planner", "Tasks left at night", "t=22:00;tasks>0", "Open tasks remain. The night roll-over will move them to tomorrow."),
+            Rule("a03", "Notebook", "Sync Notebook (morning)", "t=06:05", "", "nbsync", true),
+            Rule("a04", "Notebook", "Sync Notebook (noon)", "t=13:05", "", "nbsync"),
+            Rule("a05", "Notebook", "Sync Notebook (night)", "t=21:05", "", "nbsync"),
+            Rule("a18", "Notebook", "Wrong bank is growing", "t=09:30;wrong>5", "More than 5 mock mistakes are still To Revise. Open Notebook, Wrong bank."),
+            Rule("a19", "Notebook", "Wrong bank is large", "t=19:00;wrong>10", "More than 10 mock mistakes are waiting. Clear 3 tonight."),
+            Rule("a06", "Water", "Very low water by mid-morning", "t=10:30;water<500", "Less than 500 ml so far. Drink a glass now."),
+            Rule("a07", "Water", "Low water in the afternoon", "t=15:00;water<1500", "Under 1.5 L by 3 pm. Keep a bottle next to your desk."),
+            Rule("a08", "Water", "Catch up on water", "t=20:00;water<2500", "Under 2.5 L today. Sip steadily till 9 pm instead of drinking at once."),
+            Rule("a24", "Water", "Water goal reached", "t=21:45;water>=3000", "Water goal reached today. Good habit.", "n"),
+            Rule("a09", "Study", "No study by lunchtime", "t=12:30;notimer;study<30", "Half the day is gone with almost no study. Start a 25 minute block now."),
+            Rule("a10", "Study", "Under 2 hours by 4 pm", "t=16:00;notimer;study<120", "Under 2 hours so far. One more block before dinner keeps the day on track."),
+            Rule("a11", "Study", "Weak day yesterday", "t=07:45;yscore<50", "Yesterday scored under 50. Start today with your hardest topic while you are fresh."),
+            Rule("a23", "Study", "Weak yesterday and little study today", "t=18:30;yscore<50;study<60", "Two weak days in a row hurt momentum. One focused hour tonight breaks the pattern."),
+            Rule("a12", "Streak", "7-day streak", "t=21:30;streak=7", "7 days in a row. Protect it tonight.", "n"),
+            Rule("a13", "Streak", "14-day streak", "t=21:30;streak=14", "14 days in a row. This is how rank 300 is built.", "n"),
+            Rule("a14", "Streak", "30-day streak", "t=21:30;streak=30", "30 days in a row. One full month of discipline.", "n"),
+            Rule("a15", "Streak", "100-day streak", "t=21:30;streak=100", "100 days in a row. Few people ever do this.", "n"),
+            Rule("a20", "Review", "Saturday weekly review", "t=18:00;dow=6", "Weekly review: open Score history and compare this week with last."),
+            Rule("a21", "Review", "Sunday next-week targets", "t=21:00;dow=7", "Plan next week: set targets in the Targets card and check Prelims pace."),
+            Rule("a22", "Review", "Wednesday midweek check", "t=21:00;dow=3", "Midweek check: are your targets on pace? Fix the gap while there is time."),
         )
 
     // ---------------- state ----------------
@@ -157,6 +182,13 @@ object Auto {
                     p.startsWith("dist>") -> Usage.granted(c) && (Usage.today(c).filter { it.key in Usage.distraction() }.values.sum() / 60000) > p.removePrefix("dist>").toLong()
                     p == "goal" -> Repo.minutesOn(today) >= Store.i("study_goal_min", 360)
                     p.startsWith("study>=") -> Repo.minutesOn(today) >= p.removePrefix("study>=").toInt()
+                    p.startsWith("water<") -> Repo.waterOn(today) < p.removePrefix("water<").toInt()
+                    p.startsWith("water>=") -> Repo.waterOn(today) >= p.removePrefix("water>=").toInt()
+                    p.startsWith("streak=") -> Repo.streak() == p.removePrefix("streak=").toInt() && Repo.minutesOn(today) > 0
+                    p == "tasks>0" -> Store.rows("tasks").any { it.optString("date") == today.toString() && !it.optBoolean("done") }
+                    p == "notimer" -> !TimerState.active()
+                    p.startsWith("yscore<") -> DayScore.compute(c, today.minusDays(1)).total < p.removePrefix("yscore<").toInt()
+                    p.startsWith("wrong>") -> Notebook.items().count { it.kind == 1 && it.chips.any { ch -> ch.first == "To Revise" } } > p.removePrefix("wrong>").toInt()
                     p == "top0" -> Store.rows("tk_top").none { it.optString("d") == today.toString() }
                     else -> true
                 }
@@ -218,6 +250,19 @@ object Auto {
             "clean" -> Cleaner.run(c)
             "wall" -> if (Wallpaper.enabled()) Wallpaper.apply(c, true)
             "carry" -> Carry.run(c)
+            "nbsync" -> Notebook.sync(c)
+            "addrev" -> {
+                val today = Targets.today().toString()
+                val have = Store.rows("tasks").filter { it.optString("date") == today }.map { it.optString("text") }.toSet()
+                Repo.revisionsDue().take(8).forEach { rv -> if (("Revise: " + rv.optString("topic")) !in have) Repo.addTask("Revise: " + rv.optString("topic")) }
+            }
+            "roll" -> {
+                val today = Targets.today()
+                val tomorrow = today.plusDays(1).toString()
+                Store.rows("tasks").filter { it.optString("date") == today.toString() && !it.optBoolean("done") }.forEach { t ->
+                    Store.update("tasks", t.optString("id")) { o -> o.put("date", tomorrow) }
+                }
+            }
             "lockinfo" -> LockInfo.update(c)
             "score" -> {
                 // the rule can fire just after midnight: save the day it was meant for

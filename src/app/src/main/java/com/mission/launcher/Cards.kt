@@ -478,7 +478,7 @@ object Cards {
             },
             lpm(-2, -2, 0, 0, 8, 0),
         )
-        val last = Water.todayEntries().lastOrNull()
+        val last = Water.todayEntries().firstOrNull()
         if (last != null) {
             chips.addView(
                 c.pill("Undo ${last.optInt("ml")}", "undo", false, T.rose) {
