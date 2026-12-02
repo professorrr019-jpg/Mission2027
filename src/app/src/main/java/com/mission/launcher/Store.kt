@@ -217,14 +217,29 @@ object Store {
     fun add(
         n: String,
         o: JSONObject,
+        notify: Boolean = true,
     ): JSONObject {
         synchronized(this) {
             if (!o.has("id")) o.put("id", newId())
             arr(n).put(o)
         }
         mark(n)
-        changed()
+        if (notify) changed()
         return o
+    }
+
+    /** Drop rows by id without waking the UI (background queues such as the Zite log). */
+    fun removeQuiet(n: String, ids: Set<String>) {
+        synchronized(this) {
+            val a = arr(n)
+            val out = JSONArray()
+            for (k in 0 until a.length()) {
+                val o = a.optJSONObject(k) ?: continue
+                if (o.optString("id") !in ids) out.put(o)
+            }
+            mem[n] = out
+        }
+        mark(n)
     }
 
     fun update(

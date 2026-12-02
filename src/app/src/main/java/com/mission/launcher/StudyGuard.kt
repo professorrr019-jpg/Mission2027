@@ -217,8 +217,8 @@ object ZiteLog {
     fun add(kind: String, event: String, subject: String = "", topic: String = "", mins: Double = 0.0, detail: String = "") {
         try {
             val rows = Store.rows("zlog_out")
-            if (rows.size > 300) Store.replace("zlog_out", rows.takeLast(200))
-            Store.add("zlog_out", obj("kind" to kind, "event" to event, "subject" to subject, "topic" to topic, "mins" to mins, "detail" to detail, "at" to System.currentTimeMillis()))
+            if (rows.size > 300) Store.removeQuiet("zlog_out", rows.take(rows.size - 200).map { it.optString("id") }.toSet())
+            Store.add("zlog_out", obj("kind" to kind, "event" to event, "subject" to subject, "topic" to topic, "mins" to mins, "detail" to detail, "at" to System.currentTimeMillis()), notify = false)
         } catch (e: Exception) {
             Log.e("zlog-add", e)
         }
@@ -252,7 +252,7 @@ object ZiteLog {
                 } catch (e: Exception) {
                     Zite.post("$base/create", body)
                 }
-                rows.forEach { Store.remove("zlog_out", it.optString("id")) }
+                Store.removeQuiet("zlog_out", rows.map { it.optString("id") }.toSet())
                 lastOk = System.currentTimeMillis()
                 Store.put("zlog_last_ok", lastOk)
             } catch (e: Exception) {
