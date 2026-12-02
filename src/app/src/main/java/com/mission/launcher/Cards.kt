@@ -309,6 +309,16 @@ object Cards {
                         if (u.date == LocalDate.now(Repo.zone())) T.textAccent(T.terra) else T.text2,
                     ),
                 )
+                tap(false) {
+                    val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(Repo.zone()), u.date)
+                    val whenTxt = if (days == 0L) "Today" else if (days == 1L) "Tomorrow" else if (days > 1) "In $days days" else "${-days} days ago"
+                    Dlg.choose(c, u.title, listOf("$whenTxt  -  " + Upcoming.label(u.date).substringBefore(" - ") + (if (u.time.isNotBlank()) "  " + u.time else "") + (if (u.sub.isNotBlank()) "\n" + u.sub else ""), "Add to plan for that day", "Open study timer for this")) { w ->
+                        when (w) {
+                            1 -> { Repo.addTask(u.title, u.date, u.time); c.toast("Added to plan"); Store.changed() }
+                            2 -> { TimerState.start(u.title.take(24), null, u.sub.take(40)); TimerService.start(c) }
+                        }
+                    }
+                }
             }
         items.take(4).forEachIndexed { i, u -> card.addView(row(u), lp(-1, -2, if (i == 0) 6 else 0)) }
         if (items.size > 4) {
