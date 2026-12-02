@@ -204,18 +204,43 @@ object PyqUi {
             box.addView(a.chipRow(*m.terms.take(10).map { chip(a, it.first + " " + it.second, col) }.toTypedArray()), lp(-1, -2, 4))
         }
         box.addView(a.text("All ${m.total} questions (newest first)", 12f, 2, T.text), lp(-2, -2, 12))
-        m.qs.forEach { q ->
-            val card = a.vbox()
-            card.background = T.round(T.inset, 10)
-            card.padDp(10, 8, 10, 8)
-            val h = a.hbox()
-            h.addView(chip(a, q.year.toString() + "  Q" + q.no, if (q.year >= Pyq.Y5) Pyq.tierColor(1) else T.slate))
-            if (q.diff.isNotBlank()) h.addView(chip(a, "Lvl " + q.diff, T.amber), lpm(-2, -2, 6, 0, 0, 0))
-            if (q.ans.isNotBlank()) h.addView(chip(a, "Ans " + q.ans, T.sage, true), lpm(-2, -2, 6, 0, 0, 0))
-            card.addView(h)
-            if (q.hi.isNotBlank()) card.addView(a.text(q.hi, 12.5f, 1, T.text), lp(-1, -2, 6))
-            if (q.kw.isNotBlank()) card.addView(a.text(q.kw, 10.5f, 1, T.textAccent(col)), lp(-1, -2, 4))
-            box.addView(card, lp(-1, -2, 6))
+        val list = a.vbox()
+        box.addView(list)
+        var shown = 0
+        val more = a.pill("", null, false, col) {}
+        fun renderMore() {
+            // render in pages of 30 so huge sets (all PYQs) open instantly instead of freezing the dialog
+            val end = (shown + 30).coerceAtMost(m.qs.size)
+            for (i in shown until end) {
+                val q = m.qs[i]
+                val card = a.vbox()
+                card.background = T.round(T.inset, 10)
+                card.padDp(10, 8, 10, 8)
+                val h = a.hbox()
+                h.addView(chip(a, q.year.toString() + "  Q" + q.no, if (q.year >= Pyq.Y5) Pyq.tierColor(1) else T.slate))
+                if (q.diff.isNotBlank()) h.addView(chip(a, "Lvl " + q.diff, T.amber), lpm(-2, -2, 6, 0, 0, 0))
+                if (q.ans.isNotBlank()) h.addView(chip(a, "Ans " + q.ans, T.sage, true), lpm(-2, -2, 6, 0, 0, 0))
+                card.addView(h)
+                if (q.hi.isNotBlank()) card.addView(a.text(q.hi, 12.5f, 1, T.text), lp(-1, -2, 6))
+                if (q.kw.isNotBlank()) card.addView(a.text(q.kw, 10.5f, 1, T.textAccent(col)), lp(-1, -2, 4))
+                list.addView(card, lp(-1, -2, 6))
+            }
+            shown = end
+            more.visibility = if (shown < m.qs.size) View.VISIBLE else View.GONE
+            (more.getChildAt(more.childCount - 1) as? TextView)?.text = "Show more  (${m.qs.size - shown} left)"
+        }
+        box.addView(more, lp(-2, -2, 8))
+        more.setOnClickListener { renderMore() }
+        renderMore()
+        if (m.subject != Pyq.PRACTICE) {
+            box.addView(
+                a.pill("Add to today's revision", "refresh", false, T.terra) {
+                    Repo.addRevision(m.name, key)
+                    a.toast("Added to revision")
+                    Store.changed()
+                },
+                lp(-2, -2, 10),
+            )
         }
         val sv = ScrollView(a).apply { addView(box) }
         Dlg.builder(a).setTitle(m.name).setView(sv).setPositiveButton("Close", null).show()
