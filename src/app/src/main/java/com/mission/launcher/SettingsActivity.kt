@@ -1147,6 +1147,10 @@ class SettingsActivity : Activity() {
                 }
             },
         )
+        label("Hands-off mode")
+        group(
+            sw("Never touch other apps", "Turns off edge swipes, strict-focus HOME, app cleaning and video blocking. If an app still closes with this ON, Mission is not the cause.", "hands_off", false) { CircleService.inst?.updateEdges() },
+        )
         label("Memory cleaner")
         group(
             sw("Auto clear unused apps", "Every 30 minutes stops background apps you have not used (needs Usage access)", "clean_auto", true) { Cleaner.schedule(this@SettingsActivity) },

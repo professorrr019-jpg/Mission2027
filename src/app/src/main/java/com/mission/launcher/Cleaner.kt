@@ -47,6 +47,7 @@ object Cleaner {
 
     /** Returns how many apps were asked to stop. */
     fun run(c: Context, idleOverride: Int? = null): Int {
+        if (Store.b("hands_off", false)) return 0
         if (idleOverride == null && !Usage.granted(c)) return 0
         var n = 0
         try {

@@ -225,7 +225,7 @@ class CircleService : AccessibilityService() {
 
     fun updateEdges() {
         removeEdges()
-        if (!Store.b("edge_nav", true)) return
+        if (!Store.b("edge_nav", true) || Store.b("hands_off", false)) return
         try {
             val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val dm = resources.displayMetrics

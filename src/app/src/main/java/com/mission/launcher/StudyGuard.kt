@@ -111,7 +111,7 @@ object StudyGuard {
         return null
     }
 
-    fun enabled() = Store.b("guard_on", true)
+    fun enabled() = Store.b("guard_on", true) && !Store.b("hands_off", false)
 
     fun closes() = Store.b("guard_close", false)
 
@@ -166,7 +166,7 @@ object StudyGuard {
             }
         }
         ActLog.add("guard paused video in " + pkg + if (goHome) " + HOME" else "")
-        if (!goHome) return
+        if (!goHome || Store.b("hands_off", false)) return
         try {
             c.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {

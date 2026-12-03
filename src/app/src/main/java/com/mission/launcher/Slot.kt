@@ -354,7 +354,7 @@ object Slot {
      */
     fun guard(svc: AccessibilityService, pkg: String) {
         try {
-            if (!strictOn() || allowed(svc, pkg)) return
+            if (Store.b("hands_off", false) || !strictOn() || allowed(svc, pkg)) return
             if (pendingPkg != null) return
             pendingPkg = pkg
             main.postDelayed({
