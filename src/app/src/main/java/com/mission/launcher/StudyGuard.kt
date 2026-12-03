@@ -165,6 +165,7 @@ object StudyGuard {
                 Log.e("guard-pause", e)
             }
         }
+        ActLog.add("guard paused video in " + pkg + if (goHome) " + HOME" else "")
         if (!goHome) return
         try {
             c.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -263,4 +264,20 @@ object ZiteLog {
             }
         }.start()
     }
+}
+
+/** Short journal of every time Mission itself pressed Back/Home, stopped apps or blocked one, so "an app closed" can be traced exactly. */
+object ActLog {
+    private val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+
+    fun add(what: String) {
+        try {
+            val line = fmt.format(java.util.Date()) + " " + what
+            val old = Store.s("act_log").split("\n").filter { it.isNotBlank() }
+            Store.put("act_log", (old + line).takeLast(25).joinToString("\n"))
+        } catch (e: Exception) {
+        }
+    }
+
+    fun dump(): String = Store.s("act_log").ifBlank { "nothing yet" }
 }

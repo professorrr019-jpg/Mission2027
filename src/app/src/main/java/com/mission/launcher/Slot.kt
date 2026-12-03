@@ -373,6 +373,7 @@ object Slot {
                         android.widget.Toast.makeText(svc, "Strict focus: " + top.substringAfterLast('.') + " study app nahi hai", android.widget.Toast.LENGTH_SHORT).show()
                         return@postDelayed
                     }
+                    ActLog.add("strict focus HOME, blocked " + top)
                     svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
                     main.postDelayed({
                         try {

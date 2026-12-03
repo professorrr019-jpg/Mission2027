@@ -1693,7 +1693,7 @@ class SettingsActivity : Activity() {
             "Memory class: ${am.memoryClass} MB${if (am.isLowRamDevice) " (low-RAM)" else ""}\n" +
             "Heap: ${rt.totalMemory() / 1048576}/${rt.maxMemory() / 1048576} MB\n\n" +
             "Last trim: level $trimLevel at $trimAt\n\n" +
-            "Process exits:\n$exits\n\nCrash log:\n${crash ?: "No crash log"}"
+            "Mission actions on other apps (newest last):\n${ActLog.dump()}\n\nProcess exits:\n$exits\n\nCrash log:\n${crash ?: "No crash log"}"
     }
 
     @Suppress("OVERRIDE_DEPRECATION")

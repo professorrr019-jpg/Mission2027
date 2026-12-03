@@ -251,46 +251,77 @@ class CircleService : AccessibilityService() {
         }
     }
 
+    /**
+     * Edge gestures must never fight the app underneath: they stay off while writing with a pen, in note / PDF / study apps,
+     * and in floating or split windows (where an edge belongs to the window being dragged or resized). The system gesture still works there.
+     */
+    private fun edgeAllowed(e: MotionEvent): Boolean {
+        val tool = e.getToolType(0)
+        if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) return false
+        if (e.pointerCount > 1) return false
+        val fg = Slot.fgPkg.lowercase()
+        val pen = listOf("note", "pdf", "reader", "flexcil", "goodnotes", "onenote", "xodo", "kindle", "draw", "paint", "sketch", "whiteboard", "book")
+        if (pen.any { fg.contains(it) }) return false
+        return try {
+            windows.count { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } <= 1
+        } catch (x: Exception) {
+            true
+        }
+    }
+
     private fun sideSwipe(left: Boolean): View.OnTouchListener {
         var x0 = 0f
         var y0 = 0f
+        var t0 = 0L
         var fired = false
+        var ok = false
         return View.OnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     x0 = e.rawX
                     y0 = e.rawY
+                    t0 = System.currentTimeMillis()
                     fired = false
+                    ok = edgeAllowed(e)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (if (left) e.rawX - x0 else x0 - e.rawX)
-                    if (!fired && dx > T.dp(56) && dx > Math.abs(e.rawY - y0) * 1.2f) {
+                    val fast = System.currentTimeMillis() - t0 < 380
+                    // a deliberate flick: long, mostly horizontal and quick (a slow pen or finger drag near the edge never fires)
+                    if (ok && !fired && fast && dx > T.dp(72) && dx > Math.abs(e.rawY - y0) * 1.8f) {
                         fired = true
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                        ActLog.add("edge swipe BACK in " + Slot.fgPkg)
                         performGlobalAction(GLOBAL_ACTION_BACK)
                     }
                 }
             }
+            // pass through nothing we did not use; the strip is only 18dp wide
             true
         }
     }
 
     private fun bottomSwipe(): View.OnTouchListener {
         var y0 = 0f
+        var x0 = 0f
         var t0 = 0L
         var fired = false
+        var ok = false
         return View.OnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     y0 = e.rawY
+                    x0 = e.rawX
                     t0 = System.currentTimeMillis()
                     fired = false
+                    ok = edgeAllowed(e)
                 }
                 MotionEvent.ACTION_UP -> {
                     val up = y0 - e.rawY
-                    if (!fired && up > T.dp(60)) {
+                    if (ok && !fired && up > T.dp(90) && Math.abs(e.rawX - x0) < up) {
                         fired = true
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                        ActLog.add("bottom swipe HOME/RECENTS in " + Slot.fgPkg)
                         performGlobalAction(if (System.currentTimeMillis() - t0 > 450) GLOBAL_ACTION_RECENTS else GLOBAL_ACTION_HOME)
                     }
                 }

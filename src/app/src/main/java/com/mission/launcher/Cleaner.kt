@@ -73,6 +73,7 @@ object Cleaner {
                 if (now - (last[pkg] ?: 0L) < idle) continue
                 try {
                     am.killBackgroundProcesses(pkg)
+                    ActLog.add("cleaner stopped " + pkg)
                     n++
                 } catch (x: Exception) {
                     Log.e("cleaner", x)
