@@ -332,6 +332,9 @@ object Slot {
         if (pkg in CircleService.GEMINI_PACKAGES || pkg in CircleService.LENS_PACKAGES) return true
         if (pkg in Apps.pins() || pkg in Apps.study() || Apps.allowedInFocus(c, pkg)) return true
         if (System.currentTimeMillis() < grantUntil && listOf("chrome", "browser", "firefox", "webview", "customtabs", "opera", "brave", "edge", "duckduckgo").any { pkg.contains(it) }) return true
+        // note-taking, PDF, reading and chat-material apps (Freenotes, Flexcil, Telegram...) are study tools: never block them
+        val studyLike = listOf("note", "pdf", "reader", "flexcil", "goodnotes", "onenote", "notion", "xodo", "kindle", "telegram", "evernote", "obsidian", "docs", "drive", "keep", "books", "dictionary", "translate")
+        if (studyLike.any { pkg.lowercase().contains(it) }) return true
         val keep = listOf("telecom", "dialer", "incallui", "permissioncontroller", "inputmethod", "keyboard", "com.miui.home", "com.android.launcher", "com.miui.notification", "com.miui.systemui", "com.android.packageinstaller", "packageinstaller", "com.google.android.gms", "com.android.documentsui", "com.android.providers", "com.google.android.documentsui")
         if (keep.any { pkg.contains(it) }) return true
         try {
@@ -363,6 +366,13 @@ object Slot {
                     val now = System.currentTimeMillis()
                     if (now - lastBlock < 1200) return@postDelayed
                     lastBlock = now
+                    // Floating / split windows: HOME would minimise the study app too (the "app closes when I use a floating app" bug).
+                    // The blocked app is only announced; the timer guard pauses the study timer instead.
+                    val appWindows = try { svc.windows.count { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } } catch (e: Exception) { 1 }
+                    if (appWindows > 1 && Store.b("strict_multiwindow_ok", true)) {
+                        android.widget.Toast.makeText(svc, "Strict focus: " + top.substringAfterLast('.') + " study app nahi hai", android.widget.Toast.LENGTH_SHORT).show()
+                        return@postDelayed
+                    }
                     svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
                     main.postDelayed({
                         try {

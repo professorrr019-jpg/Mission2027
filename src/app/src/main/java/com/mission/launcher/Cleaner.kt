@@ -33,6 +33,15 @@ object Cleaner {
         // every app that has a window on screen right now (split screen, floating windows, picture-in-picture)
         try { out.addAll(CircleService.visiblePackages()) } catch (e: Exception) { Log.e("cleaner-visible", e) }
         Slot.fgPkg.takeIf { it.isNotBlank() }?.let { out.add(it) }
+        // note-taking, PDF and study tools
+        val pm = c.packageManager
+        try {
+            val study = listOf("note", "pdf", "reader", "flexcil", "goodnotes", "onenote", "notion", "xodo", "kindle", "telegram", "docs", "drive")
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).forEach {
+                val k = (it.activityInfo.packageName + " " + it.loadLabel(pm)).lowercase()
+                if (study.any { w -> k.contains(w) }) out.add(it.activityInfo.packageName)
+            }
+        } catch (e: Exception) { Log.e("cleaner-study", e) }
         return out
     }
 
@@ -43,11 +52,14 @@ object Cleaner {
         try {
             val now = System.currentTimeMillis()
             val idle = (idleOverride ?: Store.i("clean_idle", 30).coerceIn(10, 240)) * 60000L
+            // never auto-clean in the middle of a study session; a manual "clean now" (idleOverride) still works
+            if (idleOverride == null && TimerState.active()) return 0
             val last = HashMap<String, Long>()
             if (idleOverride == null) {
                 val usm = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
                 usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 24 * 3600000L, now)?.forEach {
-                    if (it.lastTimeUsed > (last[it.packageName] ?: 0L)) last[it.packageName] = it.lastTimeUsed
+                    val seen = maxOf(it.lastTimeUsed, if (android.os.Build.VERSION.SDK_INT >= 29) it.lastTimeVisible else 0L)
+                    if (seen > (last[it.packageName] ?: 0L)) last[it.packageName] = seen
                 }
             }
             val keep = protectedPkgs(c)
