@@ -69,7 +69,7 @@ object Backdrop {
             while (b == null && ss <= 8) {
                 try {
                     val o = BitmapFactory.Options().apply { inSampleSize = ss }
-                    b = c.assets.open("wallpaper/$name.jpg").use { BitmapFactory.decodeStream(it, null, o) }
+                    b = c.assets.open("wallpaper/wp_$name.jpg").use { BitmapFactory.decodeStream(it, null, o) }
                 } catch (oom: OutOfMemoryError) {
                     clearLocked()
                     ss *= 2
