@@ -172,11 +172,21 @@ class MissionWallpaperService : WallpaperService() {
                     }
                 val activeFrame = frame
                 if (canvas != null && activeFrame != null) {
-                    canvas.drawBitmap(activeFrame, -offsetX * renderWidth * 0.12f, 0f, null)
+                    // Cover the whole surface every frame (an undrawn strip shows buffer garbage, the old "broken right edge").
+                    canvas.drawColor(android.graphics.Color.BLACK)
+                    val bw = activeFrame.width
+                    val bh = activeFrame.height
+                    if (bw < width || bh < height) {
+                        canvas.drawBitmap(activeFrame, null, android.graphics.Rect(0, 0, width, height), null)
+                    } else {
+                        // parallax: slide only as far as the extra width allows, so both edges always stay covered
+                        val maxShift = (bw - width).coerceAtLeast(0)
+                        canvas.drawBitmap(activeFrame, -offsetX.coerceIn(0f, 1f) * maxShift, 0f, null)
+                    }
                     if (Store.b("wp_lock_text", true)) {
                         val days = ChronoUnit.DAYS.between(TimeProvider.today(), Repo.examDate())
-                        textPaint.textSize = renderHeight * 0.032f
-                        canvas.drawText("$days days to Prelims", renderWidth / 2f, renderHeight * 0.93f, textPaint)
+                        textPaint.textSize = height * 0.032f
+                        canvas.drawText("$days days to Prelims", width / 2f, height * 0.86f, textPaint)
                     }
                 }
             } catch (e: Exception) {
