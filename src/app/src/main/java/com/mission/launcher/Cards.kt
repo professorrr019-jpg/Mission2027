@@ -1579,6 +1579,19 @@ object Cards {
                     lp(-2, -2, 6),
                 )
             }
+            // distance to your own safe score (tap to change)
+            val goalScore = Store.i("mock_target", 110)
+            val recent = att.takeLast(3).map { it.score }.average()
+            val gap = goalScore - recent
+            card.addView(
+                c.text(
+                    if (gap <= 0) "Last 3 average is ${"%.0f".format(recent)}: above your safe score of $goalScore. Tap to change." else "${"%.0f".format(gap)} marks to your safe score of $goalScore (last 3 average ${"%.0f".format(recent)}). Tap to change.",
+                    11.5f, 1, if (gap <= 0) T.textAccent(T.sage) else T.textAccent(T.amber),
+                ).apply {
+                    tap(false) { Dlg.input(c, "Safe mock score (out of 200)", "110", goalScore.toString(), true) { v -> v.toIntOrNull()?.let { Store.put("mock_target", it.coerceIn(40, 200)); h.refresh() } } }
+                },
+                lp(-2, -2, 4),
+            )
             if (last.c + last.w > 0) {
                 val acc = last.c * 100 / (last.c + last.w)
                 val attempted = last.c + last.w

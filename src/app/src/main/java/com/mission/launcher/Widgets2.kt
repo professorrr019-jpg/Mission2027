@@ -418,6 +418,17 @@ object Cards2 {
         val fmt = java.time.format.DateTimeFormatter.ofPattern("hh:mm a")
         fun clock(ms: Long) = if (ms > 0) Instant.ofEpochMilli(ms).atZone(IST).format(fmt) else "--"
         val today = LocalDate.now(IST)
+        // daylight bar: how much of today's daylight is gone
+        if (w.sunriseEpoch > 0 && w.sunsetEpoch > w.sunriseEpoch) {
+            val nowMs = System.currentTimeMillis()
+            val frac = ((nowMs - w.sunriseEpoch).toFloat() / (w.sunsetEpoch - w.sunriseEpoch)).coerceIn(0f, 1f)
+            card.addView(GoalBar(c, frac, T.gold, 5), lp(-1, T.dp(5), 8))
+            val left = (w.sunsetEpoch - nowMs) / 60000
+            card.addView(
+                c.text(if (left > 0 && nowMs >= w.sunriseEpoch) "Daylight left: ${left / 60}h ${left % 60}m" else if (nowMs < w.sunriseEpoch) "Sun rises in ${(w.sunriseEpoch - nowMs) / 3600000}h ${((w.sunriseEpoch - nowMs) / 60000) % 60}m" else "Sun has set", 11f, 1, T.text3),
+                lp(-2, -2, 3),
+            )
+        }
         val ill = (MoonMath.illumination(today) * 100).toInt()
         card.addView(c.text("Sunrise ${clock(w.sunriseEpoch)}   Sunset ${clock(w.sunsetEpoch)}", 12f, 1, T.text), lp(-2, -2, 8))
         card.addView(c.text("Moon ${moonName(MoonMath.phase(today))}  $ill% lit  -  visibility ${"%.1f".format(w.visibilityM / 1000)} km  -  cloud ${w.cloudCover}%", 12f, 0, T.text2), lp(-2, -2, 3))
