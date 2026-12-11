@@ -1449,6 +1449,21 @@ object Cards {
         } else {
             card.addView(HBars(c, rows, 28), lp(-1, -2, 4))
         }
+        // weakest subjects -> one tap puts them in today's plan
+        val weak = rows.sortedBy { it.value }.take(3)
+        if (weak.isNotEmpty()) {
+            card.addView(c.text("Focus next: " + weak.joinToString("  |  ") { it.label + " " + it.right.substringBefore("%") + "%" }, 12f, 1, T.textAccent(T.terra)), lp(-2, -2, 8))
+            card.addView(
+                c.pill("Add weak subjects to today's plan", "plus", false, T.terra) {
+                    val have = Store.rows("tasks").filter { it.optString("date") == Store.today() }.map { it.optString("text") }.toSet()
+                    var n = 0
+                    weak.forEach { w -> val t = "Practise PYQs: " + w.label; if (t !in have) { Repo.addTask(t); n++ } }
+                    c.toast(if (n > 0) "Added $n to today's plan" else "Already in today's plan")
+                    Store.changed()
+                },
+                lp(-2, -2, 6),
+            )
+        }
         card.addView(
             Collapsible(c, "PYQs by year and subject", "From the Zite PYQ Questions table", false, "pyq_years") {
                 val years = z.pyqYears.toSortedMap(compareByDescending { it })
@@ -1711,6 +1726,19 @@ object Cards {
             true
         }
         card.addView(row, lp(-1, -2, 10))
+        // one-tap prompts built from today's real data
+        val nt = Store.s("next_topic_name")
+        val prompts =
+            listOfNotNull(
+                "Plan" to "Make a realistic plan for the rest of today. Studied so far: ${fmtMins(Repo.minutesOn(LocalDate.now(Repo.zone())))}, goal ${fmtMins(Store.i("study_goal_min", 360))}. Revision due: ${Repo.revisionsDue().size}.",
+                if (nt.isNotBlank()) "Explain topic" to "Explain \"$nt\" for UPSC Prelims in simple Hindi-English with 5 key points and 3 likely MCQ traps." else null,
+                "Quiz me" to "Ask me 5 UPSC Prelims MCQs one by one, starting with my weakest subject. Wait for my answer before the next.",
+                "Philosophy" to "Give me one Philosophy optional 10-marker question with a model answer structure (intro, thinkers, critique, conclusion).",
+                "Ethics case" to "Give me one GS4 case study with stakeholders, options and a model answer outline.",
+            )
+        val pr = c.hbox()
+        prompts.forEach { (l, q) -> pr.addView(c.pill(l, null, false, T.plum) { h.openChat(q) }, lpm(-2, -2, 0, 0, 8, 0)) }
+        card.addView(c.chipRow(pr), lp(-1, -2, 8))
         val chips = c.hbox()
         chips.addView(c.pill("Open chat", "sparkle", false) { h.openChat() }, lpm(-2, -2, 0, 0, 8, 0))
         Ai.installedAiApps(c).take(5).forEach {
