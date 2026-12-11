@@ -132,6 +132,28 @@ object Auto {
             Rule("a20", "Review", "Saturday weekly review", "t=18:00;dow=6", "Weekly review: open Score history and compare this week with last."),
             Rule("a21", "Review", "Sunday next-week targets", "t=21:00;dow=7", "Plan next week: set targets in the Targets card and check Prelims pace."),
             Rule("a22", "Review", "Wednesday midweek check", "t=21:00;dow=3", "Midweek check: are your targets on pace? Fix the gap while there is time."),
+            // ---- study guard and Zite ----
+            Rule("z01", "Study guard and Zite", "Push timer log to Zite (noon)", "t=12:45", "", "zflush"),
+            Rule("z02", "Study guard and Zite", "Push timer log to Zite (night)", "t=23:10", "", "zflush", true),
+            Rule("z03", "Study guard and Zite", "Time-waste report", "t=21:20;waste>10", "", "guardrep", true),
+            Rule("z04", "Study guard and Zite", "Over 30 minutes wasted", "t=18:00;waste>30", "More than 30 minutes went to videos or distraction apps today. Next block: phone in another room."),
+            Rule("z05", "Study guard and Zite", "Guard blocked you 3 times", "t=20:45;strikes>=3", "The study guard stopped you 3 or more times today. Decide tomorrow's study spot now."),
+            Rule("z06", "Study guard and Zite", "Clean focus day", "t=21:30;waste<1;study>=120", "No time-waste detected and 2+ hours studied. That is a clean focus day.", "n"),
+            Rule("z07", "Study guard and Zite", "Zite log is stuck", "t=09:15;zq>20", "More than 20 timer log entries are waiting to reach Zite. Check the internet and the Zite key.", "n"),
+            // ---- coaching ----
+            Rule("c01", "Coaching", "Pre-block ritual", "t=09:45;notimer", "Phone in another room, water ready, notes open. Then start the timer.", "n"),
+            Rule("c02", "Coaching", "Second deep-work window", "t=14:15;notimer;study<240", "Second deep-work window: 90 minutes, one subject only."),
+            Rule("c03", "Coaching", "Break after long study", "t=12:00;study>=150", "2.5 hours done. Take a 20 minute break away from the screen.", "n"),
+            Rule("c04", "Coaching", "Post-lunch revision", "t=14:00;rev>0", "After lunch is the best time to clear revision. Start with the oldest.", "n"),
+            Rule("c05", "Coaching", "Tuesday ethics case", "t=17:30;dow=2", "Tuesday: solve one GS4 case study and underline the stakeholders.", "n"),
+            Rule("c06", "Coaching", "Philosophy first hour", "t=06:45", "Optional first hour: one thinker, one concept, two lines you can write in an answer.", "n"),
+            Rule("c07", "Coaching", "Hindi answer writing", "t=19:45;cnt:answers<1", "Write one answer in Hindi tonight. Intro, body, conclusion in 150 words."),
+            Rule("c08", "Coaching", "Sleep guard", "t=23:15;study>=1", "Lights out. A rested mind remembers more than an extra hour."),
+            Rule("c09", "Coaching", "Recover from a low score", "t=07:20;yscore<50", "Yesterday was low. Start with a small win: 25 minutes on your easiest topic.", "n"),
+            Rule("c10", "Coaching", "Thursday current affairs", "t=19:15;dow=4", "Thursday: review this week's current affairs notes in the Notebook.", "n"),
+            Rule("c11", "Coaching", "Sunday mock analysis", "t=11:00;dow=7", "Analyse every mistake from the last mock before starting a new one.", "n"),
+            Rule("c12", "Coaching", "Month start", "t=08:15;dom=1", "New month. Set 3 monthly targets in the Targets card.", "n"),
+            Rule("c13", "Coaching", "Wednesday syllabus check", "t=22:05;dow=3", "Midweek: tick the syllabus topics you finished and move the rest.", "n"),
         )
 
     // ---------------- state ----------------
@@ -189,6 +211,11 @@ object Auto {
                     p == "notimer" -> !TimerState.active()
                     p.startsWith("yscore<") -> DayScore.compute(c, today.minusDays(1)).total < p.removePrefix("yscore<").toInt()
                     p.startsWith("wrong>") -> Notebook.items().count { it.kind == 1 && it.chips.any { ch -> ch.first == "To Revise" } } > p.removePrefix("wrong>").toInt()
+                    p.startsWith("waste>") -> StudyGuard.wasteTodayMs() / 60000 > p.removePrefix("waste>").toLong()
+                    p.startsWith("waste<") -> StudyGuard.wasteTodayMs() / 60000 < p.removePrefix("waste<").toLong()
+                    p.startsWith("strikes>=") -> StudyGuard.strikesToday() >= p.removePrefix("strikes>=").toInt()
+                    p.startsWith("zq>") -> ZiteLog.pending() > p.removePrefix("zq>").toInt()
+                    p.startsWith("dom=") -> today.dayOfMonth == p.removePrefix("dom=").toInt()
                     p == "top0" -> Store.rows("tk_top").none { it.optString("d") == today.toString() }
                     else -> true
                 }
@@ -247,6 +274,11 @@ object Auto {
     private fun run(c: Context, r: Rule) {
         when (r.act) {
             "sync" -> Zite.sync(c)
+            "zflush" -> ZiteLog.flush()
+            "guardrep" -> {
+                val w = StudyGuard.wasteTodayMs() / 60000
+                notify(c, Rule(r.id, r.group, "Time-waste report", r.spec, "$w min went to non-study video or apps today, ${StudyGuard.strikesToday()} guard stops. Study today: ${fmtMins(Repo.minutesOn(Targets.today()))}.", "n"))
+            }
             "clean" -> Cleaner.run(c)
             "wall" -> if (Wallpaper.enabled()) Wallpaper.apply(c, true)
             "carry" -> Carry.run(c)

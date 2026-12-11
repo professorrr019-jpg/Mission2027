@@ -40,6 +40,14 @@ object Migrate {
                 Log.e("migrate-pro", e)
             }
         }
+        if (!Store.b("guard_rules_v1")) {
+            try {
+                listOf("z01", "z02", "z03", "z07").forEach { Auto.setEnabled(it, true) }
+                Store.put("guard_rules_v1", true)
+            } catch (e: Exception) {
+                Log.e("migrate-guard", e)
+            }
+        }
         if (!Store.b("notebook_card_v1")) {
             try {
                 val pages = HomeLayout.load()
