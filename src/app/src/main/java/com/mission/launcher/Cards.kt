@@ -1897,10 +1897,34 @@ object Cards {
                     ms / 60000f / maxOf(1f, u.first().second / 60000f),
                     if (pkg in block) T.danger else T.palette[i % 10],
                     fmtMins((ms / 60000).toInt()),
+                    pkg,
                 )
             }
-        card.addView(HBars(c, rows, 28), lp(-1, -2, 8))
-        card.addView(c.text("Red = in your distraction list", 11f, 0, T.text3), lp(-2, -2, 4))
+        card.addView(
+            HBars(c, rows, 28).apply {
+                // tap an app: add it to (or remove it from) the distraction list right here
+                onRow = { r ->
+                    val pkg = r.tag as? String
+                    if (pkg != null) {
+                        val mine = Store.stringList("distraction_apps")
+                        val inList = pkg in mine
+                        Dlg.choose(c, r.label, listOf(if (inList) "Remove from distraction list" else "Add to distraction list", "Mark as study app")) { w ->
+                            if (w == 0) {
+                                Store.setStringList("distraction_apps", if (inList) mine - pkg else mine + pkg)
+                            } else {
+                                Store.setStringList("study_apps", (Store.stringList("study_apps") + pkg).distinct())
+                            }
+                            Store.changed()
+                            h.refresh()
+                        }
+                    }
+                }
+            },
+            lp(-1, -2, 8),
+        )
+        card.addView(c.text("Red = in your distraction list. Tap an app to change it.", 11f, 0, T.text3), lp(-2, -2, 4))
+        val gw = StudyGuard.wasteTodayMs() / 60000
+        if (gw > 0 || StudyGuard.strikesToday() > 0) card.addView(c.text("Study guard today: $gw min of timer-time not counted, ${StudyGuard.strikesToday()} video stops", 11.5f, 1, T.textAccent(T.amber)), lp(-2, -2, 4))
         val dist = (u.filter { it.first in block }.sumOf { it.second } / 60000).toInt()
         val insight = c.text("Distraction: ${fmtMins(dist)}", 12.5f, 1, if (dist > 60) T.danger else T.sage)
         card.addView(insight, lp(-2, -2, 6))
