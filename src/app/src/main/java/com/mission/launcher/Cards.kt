@@ -1860,14 +1860,30 @@ object Cards {
         val c = h.act
         val card = Card(c)
         card.addView(c.cardHeader("link", "Quick links", T.slate, c.iconBtn("plus", T.text2, 32) { addLink(c) }))
-        val ls = listOf(obj("title" to "PYQ and mock portal (Zite)", "url" to Store.s("zite_portal", Zite.PORTAL))) + Store.rows("links")
+        val ls = listOf(obj("title" to "PYQ and mock portal (Zite)", "url" to Store.s("zite_portal", Zite.PORTAL)), obj("title" to "Study Timer Log (Zite)", "url" to "https://app.zite.com/database/4ac0c0b6fa0504e9/t8R3ZcKycr9")) + Store.rows("links")
         ls.forEach { l ->
             card.addView(
                 c.hbox().apply {
                     padDp(0, 9, 0, 9)
                     addView(c.icon("globe", T.slate, 18))
-                    addView(c.text(l.optString("title"), 14f, 1, T.text, 1), lpm(0, -2, 10, 0, 0, 0, 1f))
+                    val tcol = c.vbox()
+                    tcol.addView(c.text(l.optString("title"), 14f, 1, T.text, 1))
+                    tcol.addView(c.text(try { Uri.parse(l.optString("url")).host.orEmpty().removePrefix("www.") } catch (e: Exception) { "" }, 11f, 0, T.text3, 1), lp(-2, -2, 1))
+                    addView(tcol, lpm(0, -2, 10, 0, 0, 0, 1f))
                     addView(c.icon("chev", T.text3, 16, 2f))
+                    if (l.has("id")) {
+                        setOnLongClickListener {
+                            Dlg.choose(c, l.optString("title"), listOf("Edit title", "Edit address", "Copy address", "Delete")) { w ->
+                                when (w) {
+                                    0 -> Dlg.input(c, "Link title", "title", l.optString("title")) { t -> if (t.isNotBlank()) { Store.update("links", l.optString("id")) { it.put("title", t) }; h.refresh() } }
+                                    1 -> Dlg.input(c, "Link URL", "https://", l.optString("url")) { u -> Store.update("links", l.optString("id")) { it.put("url", normUrl(u)) }; h.refresh() }
+                                    2 -> { (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("link", l.optString("url"))); c.toast("Copied") }
+                                    3 -> Dlg.confirm(c, "Delete link", "Remove \"" + l.optString("title") + "\"?", "Delete") { Store.remove("links", l.optString("id")); h.refresh() }
+                                }
+                            }
+                            true
+                        }
+                    }
                     tap {
                         try {
                             c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.optString("url"))))
@@ -1884,6 +1900,11 @@ object Cards {
         return card
     }
 
+    private fun normUrl(u: String): String {
+        val t = u.trim()
+        return if (t.startsWith("http://") || t.startsWith("https://")) t else "https://$t"
+    }
+
     private fun addLink(c: Activity) {
         Dlg.input(
             c,
@@ -1896,13 +1917,10 @@ object Cards {
                     "Link URL",
                     "https://",
                 ) { u ->
-                    if (u.startsWith(
-                            "http",
-                        )
-                    ) {
-                        Store.add("links", obj("title" to t, "url" to u))
+                    if (u.contains(".") && !u.contains(" ")) {
+                        Store.add("links", obj("title" to t, "url" to normUrl(u)))
                     } else {
-                        c.toast("URL must start with http")
+                        c.toast("Enter a valid address, e.g. example.com")
                     }
                 }
             }
