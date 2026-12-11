@@ -188,6 +188,17 @@ object Cards {
         box.addView(row)
         val date = c.text("", 15f, 1, T.text2)
         box.addView(date, lp(-2, -2, 2))
+        // glance line: the three numbers that matter at a glance
+        val glance = c.text("", 12f, 1, T.text3)
+        box.addView(glance, lp(-2, -2, 2))
+        clock.tap(false) {
+            try { c.startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { c.toast("No clock app found") }
+        }
+        date.tap(false) {
+            try {
+                c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) { c.toast("No calendar app found") }
+        }
         if (Store.l("update_avail", 0L) > 0L) {
             box.addView(
                 c.pill("New build ready - tap to install", "up", true, T.sage) { c.startActivity(Intent(c, SettingsActivity::class.java).putExtra("path", "about")) },
@@ -199,6 +210,15 @@ object Cards {
             clock.text = "%02d:%02d".format(n.hour, n.minute)
             val dateStyle = if (style == "compact") TextStyle.SHORT else TextStyle.FULL
             date.text = n.dayOfWeek.getDisplayName(dateStyle, Locale.ENGLISH) + ", " + n.dayOfMonth + " " + n.month.getDisplayName(dateStyle, Locale.ENGLISH) + "  -  " + greeting()
+            try {
+                val w = Weather.cached()
+                val dleft = java.time.temporal.ChronoUnit.DAYS.between(n.toLocalDate(), Repo.examDate())
+                glance.text =
+                    "Studied " + fmtMins(Repo.minutesOn(n.toLocalDate())) + "  |  " + Repo.streak() + "d streak" +
+                        (if (w != null) "  |  " + Math.round(w.temperatureC) + "\u00B0C" else "") + "  |  " + dleft + "d to exam"
+            } catch (e: Exception) {
+                glance.text = ""
+            }
         }
         return box
     }
@@ -1273,6 +1293,28 @@ object Cards {
                 centerBottom = "covered"
             }
         card.addView(dn, lp(-1, -2, 8))
+        // topic counts and a one-tap "what next" suggestion from the least-covered subject
+        var done = 0; var learning = 0; var fresh = 0
+        z.syl.forEach { sj -> sj.micros.forEach { m -> when (Syl.microState(z, sj.name, m.name)) { Syl.St.DONE -> done++; Syl.St.LEARNING -> learning++; Syl.St.NEW -> fresh++ } } }
+        val cc = c.hbox()
+        cc.addView(PyqUi.chip(c, "$done done", T.sage, true), lpm(-2, -2, 0, 0, 8, 0))
+        cc.addView(PyqUi.chip(c, "$learning in progress", T.amber, false), lpm(-2, -2, 0, 0, 8, 0))
+        cc.addView(PyqUi.chip(c, "$fresh not started", T.slate, false), lpm(-2, -2, 0, 0, 8, 0))
+        card.addView(c.chipRow(cc), lp(-1, -2, 6))
+        val weakest = z.syl.filter { it.micros.isNotEmpty() }.minByOrNull { Syl.subjectProgress(z, it) }
+        val nextMicro = weakest?.micros?.firstOrNull { Syl.microState(z, weakest.name, it.name) != Syl.St.DONE }
+        if (weakest != null && nextMicro != null) {
+            card.addView(
+                c.pill("Next: " + nextMicro.name.take(28) + " (" + Syl.short(weakest.name) + ")", "bolt", false, T.subjectColor(weakest.name)) {
+                    Store.put("next_topic_subject", weakest.name)
+                    Store.put("next_topic_name", nextMicro.name)
+                    Store.changed()
+                    c.toast("Set as your next topic")
+                    h.refresh()
+                },
+                lp(-2, -2, 4),
+            )
+        }
         val detail = c.vbox()
         card.addView(detail, lp(-1, -2, 4))
 
