@@ -2198,16 +2198,43 @@ object Cards {
         ).forEach { r3.addView(it, lpm(0, -2, 0, 0, 8, 0, 1f)) }
         card.addView(r3, lp(-1, -2, 8))
         val r3b = c.hbox(false)
-        listOf(
-            tile("grid", "PYQ explorer", T.terra) { PyqUi.explorer(h.act) },
-            tile("plus", "Add study hours", T.sage) { ManualHours.add(h.act) },
-            tile("clock", "Study log", T.teal) { ManualHours.sessionLog(h.act) },
-            tile("bolt", "Score history", T.gold) { DayScore.historyDialog(h.act) },
-            tile("target", "Weak topics", T.danger) { PaceCard.makeWeakTarget(h.act) },
-            tile("refresh", "Restart + clean", T.danger) { Restart.ask(h.act) },
-            tile("timer", "Show timer", T.teal) { TimerState.bringBack(c) },
-        ).forEach { r3b.addView(it, lpm(0, -2, 0, 0, 8, 0, 1f)) }
+        val r3d = c.hbox(false)
+        val tiles3 =
+            listOf(
+                tile("grid", "PYQ explorer", T.terra) { PyqUi.explorer(h.act) },
+                tile("plus", "Add study hours", T.sage) { ManualHours.add(h.act) },
+                tile("clock", "Study log", T.teal) { ManualHours.sessionLog(h.act) },
+                tile("bolt", "Score history", T.gold) { DayScore.historyDialog(h.act) },
+                tile("target", "Weak topics", T.danger) { PaceCard.makeWeakTarget(h.act) },
+                tile("refresh", "Restart + clean", T.danger) { Restart.ask(h.act) },
+                tile("timer", "Show timer", T.teal) { TimerState.bringBack(c) },
+            )
+        // four per row so labels never clip on a narrow screen
+        tiles3.take(4).forEach { r3b.addView(it, lpm(0, -2, 0, 0, 8, 0, 1f)) }
+        tiles3.drop(4).forEach { r3d.addView(it, lpm(0, -2, 0, 0, 8, 0, 1f)) }
+        r3d.addView(View(c), lpm(0, 1, 0, 0, 8, 0, 1f))
         card.addView(r3b, lp(-1, -2, 8))
+        card.addView(r3d, lp(-1, -2, 8))
+        // quick switches for the guard features
+        val r5 = c.hbox(false)
+        val hands = Store.b("hands_off", false)
+        val guard = Store.b("guard_on", true)
+        listOf(
+            tile("shield", if (hands) "Hands-off: on" else "Hands-off: off", T.rose) {
+                Store.put("hands_off", !hands)
+                CircleService.inst?.updateEdges()
+                h.refresh()
+            },
+            tile("timer", if (guard) "Study guard: on" else "Study guard: off", T.sage) {
+                Store.put("guard_on", !guard)
+                h.refresh()
+            },
+            tile("refresh", "Push timer log", T.teal) {
+                ZiteLog.flush()
+                c.toast(if (ZiteLog.pending() == 0) "Nothing waiting" else "Sending ${ZiteLog.pending()} entries...")
+            },
+        ).forEach { r5.addView(it, lpm(0, -2, 0, 0, 8, 0, 1f)) }
+        card.addView(r5, lp(-1, -2, 8))
         val r3c = c.hbox(false)
         listOf(
             tile("note", "Review log", T.plum) { Review.log(h.act) },
