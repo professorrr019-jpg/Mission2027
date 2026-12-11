@@ -598,8 +598,37 @@ object Cards {
                 if (s.optString("subject").isNotBlank()) col.addView(c.text(s.optString("subject"), 11.5f, 0, T.text3), lp(-2, -2, 1))
                 addView(col, lpm(0, -2, 12, 0, 0, 0, 1f))
                 if (on) addView(c.text("now", 11f, 3, T.textAccent(T.sage)))
+                if (hl && now >= s.optString("end")) alpha = 0.5f
+                if (hl) {
+                    tap(false) {
+                        Dlg.confirm(c, "Start timer", "Start the study timer for \"" + s.optString("title") + "\" now?", "Start") {
+                            TimerState.start(s.optString("subject", s.optString("title")).take(24), null, s.optString("title").take(40))
+                            TimerService.start(c)
+                            h.refresh()
+                        }
+                    }
+                }
             }
         val t = Repo.scheduleFor(today)
+        // header line: what is on now, or how long until the next block
+        run {
+            fun mins(x: String) = x.substringBefore(":").toInt() * 60 + x.substringAfter(":").toInt()
+            val nowM = mins(now)
+            val cur = t.firstOrNull { now >= it.optString("start") && now < it.optString("end") }
+            val nxt = t.firstOrNull { it.optString("start") > now }
+            val line =
+                when {
+                    cur != null -> "Now: " + cur.optString("title") + "  -  " + (mins(cur.optString("end")) - nowM) + " min left"
+                    nxt != null -> "Next: " + nxt.optString("title") + " in " + (mins(nxt.optString("start")) - nowM) + " min"
+                    t.isNotEmpty() -> "All blocks for today are over"
+                    else -> ""
+                }
+            if (line.isNotBlank()) card.addView(c.text(line, 11.5f, 1, T.textAccent(T.sage)), lp(-2, -2, 4))
+            if (cur != null) {
+                val total = (mins(cur.optString("end")) - mins(cur.optString("start"))).coerceAtLeast(1)
+                card.addView(GoalBar(c, ((nowM - mins(cur.optString("start"))).toFloat() / total).coerceIn(0f, 1f), T.sage, 5), lp(-1, T.dp(5), 4))
+            }
+        }
         if (t.isEmpty()) {
             card.addView(c.emptyNote("No blocks today."), lp(-2, -2, 4))
             card.addView(c.pill("Use a balanced template", "sparkle", false) { template(c) }, lp(-2, -2, 6))
@@ -1608,7 +1637,26 @@ object Cards {
                 lp(-2, -2, 4),
             )
         }
+        // timer sessions and study-guard events travel to the Zite table "Study Timer Log"
+        val zl = Store.l("zlog_last_ok", 0)
+        val zq = ZiteLog.pending()
+        val zlAt = if (zl > 0) java.text.SimpleDateFormat("d MMM, HH:mm", Locale.ENGLISH).format(java.util.Date(zl)) else "never"
+        card.addView(
+            c.text("Timer log: " + (if (zq == 0) "all sent" else "$zq waiting") + "  |  last pushed $zlAt", 11.5f, 1, if (zq > 20) T.textAccent(T.danger) else T.text3),
+            lp(-2, -2, 6),
+        )
+        if (zq > 0 && Store.s("zlog_err").isNotBlank()) card.addView(c.text("Log error: " + Store.s("zlog_err").take(100), 11f, 0, T.textAccent(T.danger)), lp(-2, -2, 2))
         val r = c.hbox()
+        if (zq > 0) {
+            r.addView(
+                c.pill("Push log", "upload", false, T.teal) {
+                    ZiteLog.flush()
+                    c.toast("Sending timer log...")
+                    Handler(Looper.getMainLooper()).postDelayed({ h.refresh() }, 2500)
+                },
+                lpm(-2, -2, 0, 0, 8, 0),
+            )
+        }
         r.addView(
             c.pill("Sync now", "refresh", true, T.sage) {
                 if (!Zite.hasKey()) {
