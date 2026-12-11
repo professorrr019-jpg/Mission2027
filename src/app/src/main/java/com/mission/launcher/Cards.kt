@@ -2117,6 +2117,24 @@ object Cards {
                     lp(-2, -2, 4),
                 )
             }
+            val acts = c.hbox()
+            acts.addView(
+                c.pill("Add to plan", "plus", false, T.gold) {
+                    Repo.addTask("Study: " + selectedTopic.name.take(80))
+                    c.toast("Added to today's plan")
+                    Store.changed()
+                },
+                lpm(-2, -2, 0, 0, 8, 0),
+            )
+            acts.addView(
+                c.pill("Revise later", "refresh", false, T.terra) {
+                    Repo.addRevision(selectedTopic.name.take(80))
+                    c.toast("Added to revision")
+                    Store.changed()
+                },
+                lpm(-2, -2, 0, 0, 8, 0),
+            )
+            card.addView(c.chipRow(acts), lp(-1, -2, 6))
         }
         // biggest PYQ weight first, among topics not done; weak accuracy bumps priority
         val cand =
