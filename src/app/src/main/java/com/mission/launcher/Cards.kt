@@ -831,7 +831,7 @@ object Cards {
         card.addView(
             c.cardHeader(
                 "refresh",
-                "Revise today",
+                if (due.isEmpty()) "Revise today" else "Revise today (${due.size})",
                 T.rose,
                 c.iconBtn("plus", T.text2, 32) {
                     Dlg.input(c, "Topic to revise", "e.g. Fundamental Rights") { if (it.isNotBlank()) Repo.addRevision(it) }
@@ -853,6 +853,12 @@ object Cards {
                     addView(c.text("R${r.optInt("round") + 1}", 11f, 2, T.text3), lpm(-2, -2, 0, 0, 8, 0))
                     addView(c.pill("Done", "check", true, T.sage) { Repo.reviseDone(r.optString("id")) })
                     if (key.isNotBlank()) tap(false) { PyqUi.detail(h.act, key) }
+                    setOnLongClickListener {
+                        Dlg.choose(c, r.optString("topic"), listOf("Add to today's plan", "Remove from revision")) { i ->
+                            if (i == 0) { Repo.addTask("Revise: " + r.optString("topic")); c.toast("Added to plan") } else Store.remove("revisions", r.optString("id"))
+                        }
+                        true
+                    }
                 },
                 lp(-1, -2, 2),
             )
