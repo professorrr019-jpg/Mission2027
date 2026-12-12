@@ -389,6 +389,11 @@ object Cards {
             }
         if (ts.isNotEmpty()) card.addView(GoalBar(c, done.toFloat() / ts.size, if (done == ts.size) T.sage else T.accent), lp(-1, T.dp(14), 6))
         if (ts.isEmpty()) card.addView(c.emptyNote("Nothing planned. Add the first task."), lp(-2, -2, 4))
+        if (ts.isNotEmpty() && done == ts.size) {
+            card.addView(c.text("All $done tasks done. Plan tomorrow or take a proper break.", 12.5f, 2, T.textAccent(T.sage)), lp(-2, -2, 6))
+        } else if (ts.isNotEmpty()) {
+            card.addView(c.text("${ts.size - done} left. Start with: ${ts.first { !it.optBoolean("done") }.optString("text").take(40)}", 12f, 1, T.text2), lp(-2, -2, 6))
+        }
         ts.take(5).forEachIndexed { i, t -> card.addView(row(t), lp(-1, -2, if (i == 0) 6 else 0)) }
         if (ts.size > 5) {
             card.addView(
