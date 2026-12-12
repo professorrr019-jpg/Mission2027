@@ -796,8 +796,10 @@ object Cards {
             card.addView(
                 c.vbox().apply {
                     padDp(0, 7, 0, 7)
+                    val ago = ((System.currentTimeMillis() - n.optLong("t")) / 60000).coerceAtLeast(0)
+                    val agoS = if (ago < 60) "${ago}m ago" else if (ago < 1440) "${ago / 60}h ago" else "${ago / 1440}d ago"
                     addView(c.text(n.optString("title"), 13.5f, 2, T.text, 1))
-                    addView(c.text(n.optString("text"), 12f, 0, T.text3, 1), lp(-2, -2, 1))
+                    addView(c.text(n.optString("text") + "  ·  " + agoS, 12f, 0, T.text2, 1), lp(-2, -2, 1))
                     tap { Dlg.info(c, n.optString("title"), n.optString("text").ifBlank { "No more detail" }) }
                     setOnLongClickListener {
                         Dlg.choose(c, n.optString("title"), listOf("Add to today's plan", "Dismiss")) { i ->
@@ -811,6 +813,14 @@ object Cards {
         val m = Store.rows("muted").size
         card.addView(c.text("$m distracting alerts muted (saved, not deleted)", 11.5f, 0, T.text3), lp(-2, -2, 8))
         if (items.isNotEmpty()) card.addView(c.text("Tap to read, hold to add to plan or dismiss", 10.5f, 0, T.text3), lp(-2, -2, 2))
+        if (items.isNotEmpty()) {
+            card.addView(
+                c.pill("Clear all", "undo", false, T.rose) {
+                    Store.rows("important").forEach { r -> Store.remove("important", r.optString("id")) }
+                },
+                lp(-2, -2, 6),
+            )
+        }
         return card
     }
 
