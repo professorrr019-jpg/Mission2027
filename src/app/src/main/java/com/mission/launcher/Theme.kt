@@ -76,8 +76,8 @@ object T {
     val inset get() = if (dark) 0xFF35332F.toInt() else 0xFFEBE6D8.toInt()
     val line get() = if (dark) 0x26FFFFFF else 0x1F000000
     val text get() = if (dark) 0xFFFAF7F2.toInt() else 0xFF0B0A09.toInt()
-    val text2 get() = if (dark) 0xFFD2CCC3.toInt() else 0xFF45403A.toInt()
-    val text3 get() = if (dark) 0xFFC4BDB3.toInt() else 0xFF55504A.toInt()
+    val text2 get() = if (dark) 0xFFDDD7CE.toInt() else 0xFF3A352F.toInt()
+    val text3 get() = if (dark) 0xFFCFC8BE.toInt() else 0xFF4A453F.toInt()
     val shadow get() = if (dark) 0x66000000 else 0x33463C2E
 
     // muted natural palette (eye-friendly, only one soft blue)
@@ -105,7 +105,7 @@ object T {
         val target = if (dark) Color.WHITE else Color.BLACK
         var current = color
         repeat(24) {
-            if (contrast(current, page) >= 5.5 && contrast(current, cardSolid) >= 5.5) return current
+            if (contrast(current, page) >= 6.5 && contrast(current, cardSolid) >= 6.5) return current
             current =
                 Color.rgb(
                     (Color.red(current) * 0.88f + Color.red(target) * 0.12f).toInt(),

@@ -154,6 +154,10 @@ object Auto {
             Rule("c11", "Coaching", "Sunday mock analysis", "t=11:00;dow=7", "Analyse every mistake from the last mock before starting a new one.", "n"),
             Rule("c12", "Coaching", "Month start", "t=08:15;dom=1", "New month. Set 3 monthly targets in the Targets card.", "n"),
             Rule("c13", "Coaching", "Wednesday syllabus check", "t=22:05;dow=3", "Midweek: tick the syllabus topics you finished and move the rest.", "n"),
+            Rule("c14", "Coaching", "Water check", "t=16:00;water<4", "Less than 4 glasses so far. Drink one now before the evening block.", "n"),
+            Rule("c15", "Coaching", "Revision backlog", "t=20:30;rev>5", "More than 5 revisions are waiting. Clear 3 before dinner.", "n"),
+            Rule("c16", "Coaching", "Friday weekly review", "t=21:00;dow=5", "Friday: review the week's score and set next week's two targets.", "n"),
+            Rule("c17", "Coaching", "No study yet", "t=11:30;study<30;notimer", "Almost noon with under 30 minutes studied. Start a 25 minute block now."),
         )
 
     // ---------------- state ----------------
