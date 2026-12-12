@@ -460,7 +460,21 @@ object Cards {
             LinearLayout.LayoutParams(T.dp(112), T.dp(112)),
         )
         val side = c.vbox()
-        side.addView(c.text("$have / $goal ml", 18f, 3).tabular())
+        side.addView(
+            c.text("$have / $goal ml", 18f, 3).tabular().apply {
+                tap(false) {
+                    Dlg.input(c, "Daily water goal (ml)", "500 - 8000", "$goal", true, false, "Save") { s ->
+                        s.toIntOrNull()?.let { if (it in 500..8000) Store.put("water_goal", it) }
+                    }
+                }
+            },
+        )
+        if (have < goal) {
+            side.addView(
+                c.text("${goal - have} ml left, about ${((goal - have) + 249) / 250} glasses", 11.5f, 1, T.text2),
+                lp(-2, -2, 2),
+            )
+        }
         val b = Water.behind()
         side.addView(
             c.text(
