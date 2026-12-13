@@ -83,17 +83,44 @@ object Cleaner {
         } catch (e: Exception) {
             Log.e("cleaner", e)
         }
+        try { trimOwn(c) } catch (e: Exception) { Log.e("cleaner-own", e) }
         Store.put("clean_last", System.currentTimeMillis())
         Store.put("clean_count", n)
         return n
     }
+
+    /** Deletes this app's own cache files (older than 2 minutes) and trims old log-type data. Never touches notes, plans or settings. */
+    fun trimOwn(c: Context): Long {
+        var freed = 0L
+        val limit = System.currentTimeMillis() - 120000L
+        fun wipe(f: java.io.File?, root: Boolean) {
+            if (f == null || !f.exists()) return
+            if (f.isDirectory) {
+                f.listFiles()?.forEach { wipe(it, false) }
+                if (!root) f.delete()
+            } else if (f.lastModified() < limit) {
+                val len = f.length()
+                if (f.delete()) freed += len
+            }
+        }
+        wipe(c.cacheDir, true)
+        wipe(c.codeCacheDir, true)
+        try { c.externalCacheDirs?.forEach { wipe(it, true) } } catch (e: Exception) { Log.e("cleaner-ext", e) }
+        try { wipe(java.io.File(c.dataDir, "app_webview/Default/Cache"), true) } catch (e: Exception) { Log.e("cleaner-web", e) }
+        Store.put("clean_freed_kb", freed / 1024)
+        ActLog.add("own cache cleared " + freed / 1024 + " KB")
+        return freed
+    }
+
+    /** Auto clean interval; default one hour. */
+    fun gapMs() = Store.i("clean_every_min", 60).coerceIn(15, 360) * 60000L
 
     fun schedule(c: Context) {
         if (!Store.b("clean_auto", true)) {
             Sched.cancelClean(c)
             return
         }
-        val gap = 30 * 60000L
+        val gap = gapMs()
         val next = Store.l("clean_next", 0L)
         val now = System.currentTimeMillis()
         val at = if (next > now) next else now + gap
@@ -110,7 +137,7 @@ object Cleaner {
                 }
             }
         } finally {
-            Store.put("clean_next", System.currentTimeMillis() + 30 * 60000L)
+            Store.put("clean_next", System.currentTimeMillis() + gapMs())
             schedule(c)
         }
     }

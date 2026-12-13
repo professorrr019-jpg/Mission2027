@@ -1153,7 +1153,7 @@ class SettingsActivity : Activity() {
         )
         label("Memory cleaner")
         group(
-            sw("Auto clear unused apps", "Every 30 minutes stops background apps you have not used (needs Usage access)", "clean_auto", true) { Cleaner.schedule(this@SettingsActivity) },
+            sw("Auto clear unused apps", "Every hour stops idle background apps and deletes this launcher's own cache (needs Usage access). Other apps' cache and data cannot be deleted by Android rules", "clean_auto", true) { Cleaner.schedule(this@SettingsActivity) },
             num("Idle minutes", "clean_idle", 30, 10, 240, "min", "An app is cleared only if unused for this long"),
             sw("Show a message after cleaning", null, "clean_toast", false),
             action("refresh", T.teal, "Clean now", "Last run cleared ${Store.i("clean_count", 0)} apps") {
