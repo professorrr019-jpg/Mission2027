@@ -79,7 +79,7 @@ object Backdrop {
                 fail("decode failed for $name")
                 return null
             }
-            while (cache.size >= 3) {
+            while (cache.size >= 2) {
                 val k = cache.keys.first()
                 cache.remove(k)
             }

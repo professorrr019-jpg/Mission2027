@@ -119,8 +119,8 @@ class MissionWallpaperService : WallpaperService() {
             if (!visible || width <= 0 || height <= 0) return
             val power = getSystemService(POWER_SERVICE) as PowerManager
             val batterySaver = Store.b("wp_battery_pause", true) && power.isPowerSaveMode
-            val renderWidth = (width * 1.12f).toInt().coerceAtMost(3840)
-            val renderHeight = height.coerceAtMost(2400)
+            val renderWidth = (width * 1.12f).toInt().coerceAtMost(2560)
+            val renderHeight = height.coerceAtMost(1600)
 
             // The sky must follow the clock and the weather: re-render (off the main thread) when the 15-minute bucket,
             // the weather reading or the surface size changes. The old frame keeps being shown until the new one is ready.
