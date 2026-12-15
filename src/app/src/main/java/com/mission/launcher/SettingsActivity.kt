@@ -1900,8 +1900,8 @@ class SettingsActivity : Activity() {
         note("Lock screen and notification gestures use the accessibility service. Turn it on under Circle to Search.")
         label("Full-screen gestures")
         group(
-            sw("Edge swipe = Back", "Swipe in from the left or right edge, in any app, like the Redmi full-screen gesture. Needs the accessibility service", "edge_nav", true) { CircleService.inst?.updateEdges() },
-            sw("Bottom swipe = Home / Recents", "Swipe up from the bottom centre for Home, swipe up and hold for Recents", "edge_bottom", true) { CircleService.inst?.updateEdges() },
+            sw("Edge swipe = Back", "Swipe in from the left or right edge, in any app, like the Redmi full-screen gesture. Needs the accessibility service", "edge_nav", false) { CircleService.inst?.updateEdges() },
+            sw("Bottom swipe = Home / Recents", "Swipe up from the bottom centre for Home, swipe up and hold for Recents", "edge_bottom", false) { CircleService.inst?.updateEdges() },
             num("Bottom swipe zone height", "bottom_gesture_edge", 44, 20, 120, "dp", "Higher = easier to catch the Home / Recents swipe"),
             action("gear", T.sage, "Turn on system full-screen gestures", "Removes the bottom navigation buttons of the tablet") { NavGesture.enable(this@SettingsActivity) },
         )

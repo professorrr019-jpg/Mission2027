@@ -48,6 +48,13 @@ object Cleaner {
     /** Returns how many apps were asked to stop. */
     fun run(c: Context, idleOverride: Int? = null): Int {
         if (Store.b("hands_off", false)) return 0
+        // never stop anything while more than one app window is on screen (floating windows, split screen)
+        if (idleOverride == null) {
+            try {
+                val w = CircleService.inst?.windows?.count { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } ?: 0
+                if (w > 1) { ActLog.add("cleaner skipped: multi-window"); return 0 }
+            } catch (e: Exception) { Log.e("cleaner-mw", e) }
+        }
         if (idleOverride == null && !Usage.granted(c)) return 0
         var n = 0
         try {
