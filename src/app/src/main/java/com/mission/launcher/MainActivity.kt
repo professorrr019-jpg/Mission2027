@@ -163,6 +163,9 @@ class MainActivity : Activity(), Host {
     }
     /** True between onResume and onStop. While hidden, rebuilds are skipped: onResume rebuilds anyway. */
     private var shown = false
+    private var lastBuildAt = 0L
+    private var urgentRefresh = false
+    private val widgetViews = HashMap<Int, View>()
     private val refreshRun =
         Runnable {
             if (!shown) {
@@ -170,6 +173,13 @@ class MainActivity : Activity(), Host {
             } else if (pager.busy) {
                 scheduleRefresh(600)
             } else if (currentFocus !is EditText) {
+                val gap = System.currentTimeMillis() - lastBuildAt
+                if (!urgentRefresh && gap < 1800) {
+                    scheduleRefresh(1800 - gap)
+                    return@Runnable
+                }
+                urgentRefresh = false
+                lastBuildAt = System.currentTimeMillis()
                 rebuild()
             } else {
                 scheduleRefresh(2500)
@@ -528,7 +538,10 @@ class MainActivity : Activity(), Host {
         ui.postDelayed(refreshRun, delay)
     }
 
-    override fun refresh() = scheduleRefresh(50)
+    override fun refresh() {
+        urgentRefresh = true
+        scheduleRefresh(50)
+    }
 
     private fun rebuild(keepPage: Int = pager.index) {
         val safeMode = Store.b("safe_mode", false)
@@ -811,8 +824,18 @@ class MainActivity : Activity(), Host {
             val info =
                 AppWidgetManager.getInstance(this).getAppWidgetInfo(wid)
                     ?: return widgetUnavailable("Its provider is unavailable. Reinstall or enable the widget app, or remove this placement in Settings.")
-            val hv = widgetHost.createView(this, wid, info)
-            hv.setAppWidget(wid, info)
+            // Widget host views are kept between home rebuilds: inflating a RemoteViews again each time is what made pages stutter.
+            val cached = widgetViews[wid]
+            val hv =
+                if (cached is android.appwidget.AppWidgetHostView && cached.context === this) {
+                    (cached.parent as? android.view.ViewGroup)?.removeView(cached)
+                    cached
+                } else {
+                    widgetHost.createView(this, wid, info).also {
+                        it.setAppWidget(wid, info)
+                        widgetViews[wid] = it
+                    }
+                }
             val defaultDp = maxOf(110, widgetPxToDp(info.minHeight)).coerceIn(100, 600)
             val heightDp =
                 if ((info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL) != 0) {
@@ -1123,6 +1146,7 @@ class MainActivity : Activity(), Host {
 
     private fun dropWidget(id: Int) {
         if (id < 0) return
+        widgetViews.remove(id)
         try {
             widgetHost.deleteAppWidgetId(id)
         } catch (e: Exception) {
