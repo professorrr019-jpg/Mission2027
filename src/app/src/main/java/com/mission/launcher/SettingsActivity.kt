@@ -1698,8 +1698,36 @@ class SettingsActivity : Activity() {
             "Memory class: ${am.memoryClass} MB${if (am.isLowRamDevice) " (low-RAM)" else ""}\n" +
             "Heap: ${rt.totalMemory() / 1048576}/${rt.maxMemory() / 1048576} MB\n\n" +
             "Last trim: level $trimLevel at $trimAt\n\n" +
-            "Mission actions on other apps (newest last):\n${ActLog.dump()}\n\nProcess exits:\n$exits\n\nCrash log:\n${crash ?: "No crash log"}"
+            "App timeline, last 15 min (oldest first):\n${appTimeline()}\n\n" +
+            "Mission actions on other apps (newest last):\n${ActLog.dump().lines().takeLast(8).joinToString("\n")}\n\nProcess exits:\n$exits\n\nCrash log:\n${crash ?: "No crash log"}"
     }
+
+    /** Shows which app opened, paused, stopped or was DESTROYED recently, so a closing floating app can be traced to its exact moment. */
+    private fun appTimeline(): String =
+        try {
+            val usm = getSystemService(USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val now = System.currentTimeMillis()
+            val ev = usm.queryEvents(now - 15 * 60000L, now)
+            val e = android.app.usage.UsageEvents.Event()
+            val f = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+            val out = ArrayList<String>()
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                val k =
+                    when (e.eventType) {
+                        1 -> "open"
+                        2 -> "pause"
+                        23 -> "stop"
+                        24 -> "DESTROYED"
+                        else -> continue
+                    }
+                val pk = e.packageName.removePrefix("com.").removePrefix("android.").take(28)
+                out.add(f.format(java.util.Date(e.timeStamp)) + " " + k + " " + pk)
+            }
+            if (out.isEmpty()) "no events (Usage access off?)" else out.takeLast(40).joinToString("\n")
+        } catch (ex: Exception) {
+            "not available: " + ex.javaClass.simpleName
+        }
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onActivityResult(
