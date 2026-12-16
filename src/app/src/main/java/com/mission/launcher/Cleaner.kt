@@ -45,6 +45,19 @@ object Cleaner {
         return out
     }
 
+    private fun isSystemApp(pm: android.content.pm.PackageManager, pkg: String): Boolean {
+        val p = pkg.lowercase()
+        if (p.startsWith("com.miui.") || p.startsWith("com.xiaomi.") || p.startsWith("com.mi.") || p.startsWith("com.android.") ||
+            p.startsWith("android") || p.startsWith("com.google.android.") || p.startsWith("com.qualcomm") || p.startsWith("com.mediatek")
+        ) return true
+        return try {
+            val f = pm.getApplicationInfo(pkg, 0).flags
+            (f and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+        } catch (e: Exception) {
+            true
+        }
+    }
+
     /** Returns how many apps were asked to stop. */
     fun run(c: Context, idleOverride: Int? = null): Int {
         if (Store.b("hands_off", false)) return 0
@@ -78,6 +91,9 @@ object Cleaner {
             val media = listOf("music", "spotify", "youtube", "podcast", "player", "radio", "jio", "gaana", "wynk", "audio")
             for (pkg in pkgs) {
                 if (pkg in keep || pkg == fg || media.any { pkg.lowercase().contains(it) }) continue
+                // Phone-maker and Google system apps (Security Center, Gallery, Files, Search...) are never stopped:
+                // killing them makes HyperOS restart them again and again, which hangs the phone and disturbs floating windows.
+                if (isSystemApp(pm, pkg)) continue
                 if (now - (last[pkg] ?: 0L) < idle) continue
                 try {
                     am.killBackgroundProcesses(pkg)
