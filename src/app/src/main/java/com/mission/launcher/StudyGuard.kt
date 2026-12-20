@@ -244,15 +244,12 @@ object ZiteLog {
                     f.put(F_MIN, r.optDouble("mins", 0.0))
                     f.put(F_DETAIL, r.optString("detail"))
                     f.put(F_AT, java.time.Instant.ofEpochMilli(r.optLong("at")).toString())
-                    recs.put(JSONObject().put("fields", f))
+                    recs.put(f)
                 }
+                // Zite bulk create: POST /bases/{db}/tables/{table}/records/bulk with flat records keyed by field id (1-100 per call)
                 val body = JSONObject().put("records", recs)
-                val base = "/bases/${Zite.db()}/tables/$TABLE/records"
-                try {
-                    Zite.post(base, body)
-                } catch (e: Exception) {
-                    Zite.post("$base/create", body)
-                }
+                val r = Zite.post("/bases/${Zite.db()}/tables/$TABLE/records/bulk", body)
+                if (r.has("success") && !r.optBoolean("success")) throw Exception("Zite refused the log rows")
                 Store.removeQuiet("zlog_out", rows.map { it.optString("id") }.toSet())
                 lastOk = System.currentTimeMillis()
                 Store.put("zlog_last_ok", lastOk)
