@@ -74,6 +74,17 @@ jobs:
         working-directory: proj
         run: ./gradlew lint testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Keep lint report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Lint-report
+          path: |
+            proj/app/build/reports/lint-results-*.xml
+            proj/app/build/reports/lint-results-*.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Build release APK (never blocks the debug APK)
         continue-on-error: true
         working-directory: proj
