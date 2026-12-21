@@ -1,0 +1,48 @@
+name: Emulator smoke test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build debug APK
+        run: |
+          mkdir -p proj && cp -R src/. proj/ && chmod +x proj/gradlew
+          cd proj && ./gradlew assembleDebug --no-daemon
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash .github/smoke.sh
+      - name: Report
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os
+          p = "smoke.log"
+          if os.path.exists(p):
+              for l in open(p).read().splitlines()[:60]:
+                  print("::warning title=smoke::" + l[:200])
+          else:
+              print("::error title=smoke::no smoke.log produced")
+          PY
