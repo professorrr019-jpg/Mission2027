@@ -1700,7 +1700,7 @@ class SettingsActivity : Activity() {
             "Last trim: level $trimLevel at $trimAt\n\n" +
             "Self-test:\n${selfTest()}\n\n" +
             "App timeline, last 15 min (oldest first):\n${appTimeline()}\n\n" +
-            "Mission actions on other apps (newest last):\n${ActLog.dump().lines().takeLast(8).joinToString("\n")}\n\nProcess exits:\n$exits\n\nCrash log:\n${crash ?: "No crash log"}"
+            "Mission actions on other apps (newest last):\n${ActLog.dump().lines().takeLast(14).joinToString("\n")}\n\nProcess exits:\n$exits\n\nCrash log:\n${crash ?: "No crash log"}"
     }
 
     /** Quick on-device checks of everything Mission depends on, each marked OK or MISSING. */

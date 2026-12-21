@@ -16,6 +16,7 @@ class MissionApplication : Application() {
         super.onCreate()
         Boot.ensure(this)
         installCrashLogger()
+        try { startStallWatch() } catch (e: Throwable) { Log.e("MissionLauncher", "stall watch", e) }
         Backdrop.ctx = applicationContext
         Thread { try { Pyq.load(applicationContext) } catch (e: Exception) { android.util.Log.e("pyq", "load", e) } }.start()
         registerNavBarCallbacks()
@@ -82,6 +83,35 @@ class MissionApplication : Application() {
             val prefs = getSharedPreferences("mission_diagnostics", MODE_PRIVATE)
             prefs.edit().putLong("last_trim", System.currentTimeMillis()).putInt("last_trim_level", level).apply()
         } catch (e: Exception) { Log.e("MissionLauncher", "failed", e) }
+    }
+
+    /** Watches the main thread: if the UI freezes for more than 1.2 s, the exact code it was stuck in is written to the Diagnostics journal. */
+    private fun startStallWatch() {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val t = Thread {
+            var lastReport = 0L
+            while (true) {
+                try {
+                    val ok = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val sent = android.os.SystemClock.uptimeMillis()
+                    main.post { ok.set(true) }
+                    Thread.sleep(1200)
+                    if (!ok.get() && android.os.SystemClock.uptimeMillis() - lastReport > 15000) {
+                        lastReport = android.os.SystemClock.uptimeMillis()
+                        val st = android.os.Looper.getMainLooper().thread.stackTrace
+                            .filter { it.className.startsWith("com.mission") }.take(4)
+                            .joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber }
+                        ActLog.add("UI stall >1.2s in " + (if (st.isEmpty()) "system/other code" else st))
+                    }
+                    Thread.sleep(2000)
+                } catch (e: Throwable) {
+                    return@Thread
+                }
+            }
+        }
+        t.isDaemon = true
+        t.name = "mission-stall-watch"
+        t.start()
     }
 
     private fun installCrashLogger() {
