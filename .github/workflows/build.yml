@@ -74,6 +74,29 @@ jobs:
         working-directory: proj
         run: ./gradlew lint testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Lint findings as annotations
+        if: always()
+        working-directory: proj
+        run: |
+          python3 - <<'PY'
+          import glob, re, xml.etree.ElementTree as ET
+          rank = {"Fatal": 0, "Error": 1, "Warning": 2}
+          out = []
+          for f in glob.glob("app/build/reports/lint-results-*.xml"):
+              for i in ET.parse(f).getroot().iter("issue"):
+                  sv = i.get("severity")
+                  if sv not in rank:
+                      continue
+                  loc = i.find("location")
+                  fn = (loc.get("file") if loc is not None else "").split("com/mission/launcher/")[-1]
+                  ln = loc.get("line") if loc is not None else "1"
+                  out.append((rank[sv], i.get("id"), fn, ln or "1", (i.get("message") or "").replace("\n", " ")[:150]))
+          out.sort()
+          print("lint issues:", len(out))
+          for _, i, fn, ln, m in out[:45]:
+              print(f"::warning title=lint {i}::{fn}:{ln} {m}")
+          PY
+
       - name: Keep lint report
         if: always()
         uses: actions/upload-artifact@v5
