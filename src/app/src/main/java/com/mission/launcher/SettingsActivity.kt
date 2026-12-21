@@ -1698,8 +1698,39 @@ class SettingsActivity : Activity() {
             "Memory class: ${am.memoryClass} MB${if (am.isLowRamDevice) " (low-RAM)" else ""}\n" +
             "Heap: ${rt.totalMemory() / 1048576}/${rt.maxMemory() / 1048576} MB\n\n" +
             "Last trim: level $trimLevel at $trimAt\n\n" +
+            "Self-test:\n${selfTest()}\n\n" +
             "App timeline, last 15 min (oldest first):\n${appTimeline()}\n\n" +
             "Mission actions on other apps (newest last):\n${ActLog.dump().lines().takeLast(8).joinToString("\n")}\n\nProcess exits:\n$exits\n\nCrash log:\n${crash ?: "No crash log"}"
+    }
+
+    /** Quick on-device checks of everything Mission depends on, each marked OK or MISSING. */
+    private fun selfTest(): String {
+        val l = ArrayList<String>()
+        fun chk(name: String, f: () -> Boolean) {
+            val r = try { if (f()) "OK" else "MISSING" } catch (e: Exception) { "ERROR " + e.javaClass.simpleName }
+            l.add("$r  $name")
+        }
+        chk("Draw over other apps (floating timer)") { android.provider.Settings.canDrawOverlays(this) }
+        chk("Notification access (study guard)") {
+            androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        }
+        chk("Accessibility service (edge swipe, strict focus)") {
+            (android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").contains(packageName)
+        }
+        chk("Usage access (foreground app, cleaner)") {
+            val ao = getSystemService(APP_OPS_SERVICE) as android.app.AppOpsManager
+            @Suppress("DEPRECATION")
+            ao.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
+        }
+        chk("Zite key saved") { Zite.hasKey() }
+        chk("Wallpaper files in app") { (assets.list("wallpaper")?.size ?: 0) > 0 }
+        chk("Default home app is Mission") {
+            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            packageManager.resolveActivity(i, 0)?.activityInfo?.packageName == packageName
+        }
+        chk("Unsent Zite log rows: ${ZiteLog.pending()}") { ZiteLog.pending() < 20 }
+        chk("Hands-off mode is off (Mission may act on other apps)") { !Store.b("hands_off", false) }
+        return l.joinToString("\n")
     }
 
     /** Shows which app opened, paused, stopped or was DESTROYED recently, so a closing floating app can be traced to its exact moment. */
