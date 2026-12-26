@@ -98,6 +98,24 @@ object Dlg {
         builder(c).setTitle(title).setMessage(msg).setPositiveButton("OK", null).show()
     }
 
+    /** Like info, with a Copy button so the whole text can be pasted into a chat. */
+    fun infoCopy(
+        c: Context,
+        title: String,
+        msg: String,
+    ) {
+        builder(c).setTitle(title).setMessage(msg).setPositiveButton("OK", null)
+            .setNeutralButton("Copy") { _, _ ->
+                try {
+                    val cm = c.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText(title, msg))
+                    android.widget.Toast.makeText(c, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    android.util.Log.e("Dlg", "copy", e)
+                }
+            }.show()
+    }
+
     fun view(
         c: Context,
         title: String,

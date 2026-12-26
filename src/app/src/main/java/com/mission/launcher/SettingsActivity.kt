@@ -1666,7 +1666,7 @@ class SettingsActivity : Activity() {
                 "Show recent error log",
                 "For troubleshooting",
             ) { Dlg.info(c, "Log", Log.dump().ifBlank { "No errors" }) },
-            action("shield", T.rose, "Diagnostics", "Crash, memory, process exits") { Dlg.info(c, "Diagnostics", diagnosticsText()) },
+            action("shield", T.rose, "Diagnostics", "Crash, memory, process exits") { Dlg.infoCopy(c, "Diagnostics", diagnosticsText()) },
         )
     }
 
