@@ -987,7 +987,8 @@ object Cards {
                 else TimerState.subject() + (TimerState.topic().takeIf { it.isNotBlank() }?.let { "  |  $it" } ?: "")
             val col = if (!TimerState.active()) 0xFF8F8A82.toInt() else if (!TimerState.running()) 0xFFE0A030.toInt() else if (TimerState.phase() == "work") 0xFF4CAF7A.toInt() else 0xFFE0A030.toInt()
             dotV.background = T.round(col, 5)
-            if (TimerState.running()) {
+            if (TimerState.running() && dotV.isAttachedToWindow) {
+                // only animate while attached: an infinite animator on a view that is never attached (or already discarded) leaks the whole activity
                 if (pulse?.isRunning != true) {
                     pulse = android.animation.ObjectAnimator.ofFloat(dotV, View.ALPHA, 1f, 0.3f).apply {
                         duration = 850

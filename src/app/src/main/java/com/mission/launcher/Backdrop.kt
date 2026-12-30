@@ -64,7 +64,7 @@ object Backdrop {
         val c = ctx ?: return null
         return try {
             var ss = 1
-            while (IW / (ss * 2) >= needW && ss < 4) ss *= 2
+            while (IW / (ss * 2) >= needW * 0.85f && ss < 4) ss *= 2
             var b: Bitmap? = null
             while (b == null && ss <= 8) {
                 try {
